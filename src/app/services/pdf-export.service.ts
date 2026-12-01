@@ -288,24 +288,25 @@ export class PdfExportService {
     }
 
     for (const registration of registrations) {
-      let finalRouteName = 'Chưa phân tuyến';
-      
-      // Enhanced route assignment based on station column
-      if (registration.tramXe && registration.tramXe.trim() !== '') {
-        const mappedRoute = this.dataCacheService.getRouteForStation(registration.tramXe);
+      let finalRouteName: string;
+
+      if (registration.tramXe && registration.tramXe.toLowerCase().includes('tự túc')) {
+        finalRouteName = 'TỰ TÚC';
+      } else {
+        // PRIMARY: tra cứu tuyến theo trạm từ database chiTietTuyenDuong
+        const mappedRoute = registration.tramXe?.trim()
+          ? this.dataCacheService.getRouteForStation(registration.tramXe)
+          : null;
         if (mappedRoute) {
           finalRouteName = mappedRoute;
-          console.log(`PDF Export - Mapped employee ${registration.hoTen} from station "${registration.tramXe}" to route "${mappedRoute}"`);
+        } else if (registration.maTuyenXe && registration.maTuyenXe.trim() !== '') {
+          // Fallback: dùng maTuyenXe nếu không tìm thấy trạm trong database
+          finalRouteName = registration.maTuyenXe.trim();
         } else {
-          // Fallback: try to determine route from station name patterns
-          finalRouteName = this.determineRouteFromStationName(registration.tramXe);
-          console.log(`PDF Export - Fallback mapping for employee ${registration.hoTen} from station "${registration.tramXe}" to route "${finalRouteName}"`);
+          finalRouteName = 'Chưa phân tuyến';
         }
       }
-      
-      // Áp dụng logic ưu tiên gom HCM routes và xử lý "tự túc"
-      finalRouteName = this.applyHCMGroupingPriority(finalRouteName, registration.tramXe);
-      
+
       if (!routeMap.has(finalRouteName)) {
         // Tìm thông tin xe được phân công cho tuyến này
         const vehicleAssignment = vehicleAssignments.find(va => va.routeCode === finalRouteName);
@@ -393,11 +394,9 @@ export class PdfExportService {
       return a.routeName.localeCompare(b.routeName);
     });
 
-    // Áp dụng logic overflow HCM để đảm bảo tính nhất quán với Excel export
-    const processedRoutes = await this.applyHCMOverflowLogicForPDF(routes);
-
-    // Áp dụng logic phân chia tương tự cho các tuyến Biên Hòa
-    const finalRoutes = await this.applyBHDistributionLogic(processedRoutes);
+    // Rebalance Ngã 4 Thủ Đức between HCM01 and HCM02 based on vehicle capacity
+    const routesAfterHCM = await this.rebalanceHCMNga4(routes, vehicleAssignments);
+    const finalRoutes = await this.applyBHDistributionLogic(routesAfterHCM);
 
     return finalRoutes;
   }
@@ -415,23 +414,23 @@ export class PdfExportService {
     }
 
     for (const reg of registrations) {
-      let finalRouteName = 'Chưa phân tuyến';
-      
-      // Enhanced route assignment based on station column
-      if (reg.tramXe && reg.tramXe.trim() !== '') {
-        const mappedRoute = this.dataCacheService.getRouteForStation(reg.tramXe);
+      let finalRouteName: string;
+
+      if (reg.tramXe && reg.tramXe.toLowerCase().includes('tự túc')) {
+        finalRouteName = 'TỰ TÚC';
+      } else {
+        // PRIMARY: tra cứu tuyến theo trạm từ database chiTietTuyenDuong
+        const mappedRoute = reg.tramXe?.trim()
+          ? this.dataCacheService.getRouteForStation(reg.tramXe)
+          : null;
         if (mappedRoute) {
           finalRouteName = mappedRoute;
-          console.log(`PDF Export - Mapped employee ${reg.hoTen} from station "${reg.tramXe}" to route "${mappedRoute}"`);
+        } else if (reg.maTuyenXe && reg.maTuyenXe.trim() !== '') {
+          finalRouteName = reg.maTuyenXe.trim();
         } else {
-          // Fallback: try to determine route from station name patterns
-          finalRouteName = this.determineRouteFromStationName(reg.tramXe);
-          console.log(`PDF Export - Fallback mapping for employee ${reg.hoTen} from station "${reg.tramXe}" to route "${finalRouteName}"`);
+          finalRouteName = 'Chưa phân tuyến';
         }
       }
-
-      // Áp dụng logic ưu tiên gom HCM routes
-      finalRouteName = this.applyHCMGroupingPriority(finalRouteName, reg.tramXe);
 
       if (!routeMap.has(finalRouteName)) {
         routeMap.set(finalRouteName, {
@@ -476,11 +475,9 @@ export class PdfExportService {
       return a.routeName.localeCompare(b.routeName);
     });
 
-    // Áp dụng logic overflow HCM để đảm bảo tính nhất quán với Excel export
-    const processedRoutes = await this.applyHCMOverflowLogicForPDF(routes);
-
-    // Áp dụng logic phân chia tương tự cho các tuyến Biên Hòa
-    const finalRoutes = await this.applyBHDistributionLogic(processedRoutes);
+    // Rebalance Ngã 4 Thủ Đức between HCM01 and HCM02 (no vehicle assignments available)
+    const routesAfterHCM = await this.rebalanceHCMNga4(routes);
+    const finalRoutes = await this.applyBHDistributionLogic(routesAfterHCM);
 
     return finalRoutes;
   }
@@ -1282,28 +1279,21 @@ export class PdfExportService {
     console.log(`PDF Export - Sorted BH employees by station order: ${sortedBHEmployees.map(emp => `${emp.hoTen}(${emp.tramXe})`).join(', ')}`);
 
     // QUAN TRỌNG: Tách riêng các trạm ưu tiên cho từng tuyến BH
-    const phuocTanEmployees: Registration[] = []; // Ưu tiên BH01
     const nga3HangDauEmployees: Registration[] = []; // Ưu tiên BH03
-    const benGoLongBinhTanEmployees: Registration[] = []; // Ưu tiên BH03
+    // Phước Tân mapped to BH02 by database — goes through otherBHEmployees
     const otherBHEmployees: Registration[] = [];
-    
+
     sortedBHEmployees.forEach(employee => {
       const station = employee.tramXe || '';
-      if (this.isPhuocTanToanDung(station)) {
-        console.log(`PDF Export - Classifying employee ${employee.hoTen} from station "${station}" as Phước Tân (must be in BH01)`);
-        phuocTanEmployees.push(employee);
-      } else if (this.isNga3HangDauStation(station)) {
+      if (this.isNga3HangDauStation(station)) {
         console.log(`PDF Export - Classifying employee ${employee.hoTen} from station "${station}" as Ngã 3 Hãng dầu (must be in BH03)`);
         nga3HangDauEmployees.push(employee);
-      } else if (this.isBenGoOrLongBinhTanStation(station)) {
-        console.log(`PDF Export - Classifying employee ${employee.hoTen} from station "${station}" as Ngã 3 Bến Gỗ/Long Bình Tân (must be in BH03)`);
-        benGoLongBinhTanEmployees.push(employee);
       } else {
         otherBHEmployees.push(employee);
       }
     });
-    
-    console.log(`PDF Export - BH Employee classification: Phước Tân=${phuocTanEmployees.length}, Ngã 3 Hãng dầu=${nga3HangDauEmployees.length}, Bến Gỗ/Long Bình Tân=${benGoLongBinhTanEmployees.length}, Other=${otherBHEmployees.length}`);
+
+    console.log(`PDF Export - BH Employee classification: Ngã 3 Hãng dầu=${nga3HangDauEmployees.length}, Other=${otherBHEmployees.length}`);
 
     // Phân chia nhân viên BH dựa trên trạm thực tế và thứ tự từ database
     const bh01Employees: Registration[] = [];
@@ -1397,50 +1387,10 @@ export class PdfExportService {
       }
     }
     
-    // BƯỚC 2: QUAN TRỌNG - Đảm bảo tất cả nhân viên từ Phước Tân được đưa vào BH01
-    // Nếu BH01 đầy, chuyển nhân viên từ trạm chung từ BH01 sang BH02 hoặc BH03 để tạo chỗ trống
-    const sortedPhuocTanEmployees = await this.sortEmployeesByStationOrder(phuocTanEmployees);
-    for (const employee of sortedPhuocTanEmployees) {
-      if (!addToRoute(employee, bh01Employees, 'BH01')) {
-        // BH01 is full, cần chuyển nhân viên từ trạm chung từ BH01 sang BH02/BH03 để tạo chỗ trống
-        console.log(`PDF Export - BH01 is full, moving shared station employees from BH01 to make room for Phước Tân employee ${employee.hoTen}`);
-        
-        // Tìm nhân viên từ trạm chung trong BH01 để chuyển sang BH02 hoặc BH03
-        let moved = false;
-        for (let i = bh01Employees.length - 1; i >= 0; i--) {
-          const empInBH01 = bh01Employees[i];
-          const stationLower = (empInBH01.tramXe || '').toLowerCase();
-          
-          // Chỉ chuyển nhân viên từ trạm chung (shared stations)
-          if (isSharedBHStation(empInBH01.tramXe || '', bh01Stations, bh02Stations, bh03Stations)) {
-            // Ưu tiên chuyển sang BH02 trước
-            if (moveFromRoute(empInBH01, bh01Employees, bh02Employees, 'BH02')) {
-              console.log(`PDF Export - Moved shared station employee ${empInBH01.hoTen} from BH01 to BH02 to make room for Phước Tân`);
-              moved = true;
-              break;
-            } else if (moveFromRoute(empInBH01, bh01Employees, bh03Employees, 'BH03')) {
-              console.log(`PDF Export - Moved shared station employee ${empInBH01.hoTen} from BH01 to BH03 to make room for Phước Tân`);
-              moved = true;
-              break;
-            }
-          }
-        }
-        
-        // Nếu đã chuyển được, thêm nhân viên Phước Tân vào BH01
-        if (moved) {
-          addToRoute(employee, bh01Employees, 'BH01');
-        } else {
-          // Nếu không thể chuyển, vẫn thêm vào BH01 (overflow) nhưng log warning
-          console.warn(`PDF Export - WARNING: Could not make room in BH01 for Phước Tân employee ${employee.hoTen}, adding anyway (overflow)`);
-          bh01Employees.push(employee);
-        }
-      }
-    }
-    
     console.log(`PDF Export - BH01 now has ${bh01Employees.length} employees`);
-    
-    // BƯỚC 3: Gom nhân viên vào BH02 từ nhân viên còn lại (không bao gồm trạm ưu tiên)
-    console.log(`PDF Export - Step 3: Grouping remaining employees into BH02`);
+
+    // BƯỚC 2: Gom nhân viên vào BH02 từ nhân viên còn lại (không bao gồm trạm ưu tiên)
+    console.log(`PDF Export - Step 2: Grouping remaining employees into BH02`);
     
     for (const employee of otherBHEmployees) {
       // Bỏ qua nhân viên đã được gán vào BH01
@@ -1470,11 +1420,10 @@ export class PdfExportService {
     
     console.log(`PDF Export - BH02 now has ${bh02Employees.length} employees`);
     
-    // BƯỚC 4: QUAN TRỌNG - Đảm bảo tất cả nhân viên từ Ngã 3 Hãng dầu và Bến Gỗ/Long Bình Tân được đưa vào BH03
+    // BƯỚC 4: QUAN TRỌNG - Đảm bảo tất cả nhân viên từ Ngã 3 Hãng dầu được đưa vào BH03
     // Nếu BH03 đầy, chuyển nhân viên từ trạm chung từ BH03 sang BH01 hoặc BH02 để tạo chỗ trống
     const sortedNga3HangDauEmployees = await this.sortEmployeesByStationOrder(nga3HangDauEmployees);
-    const sortedBenGoLongBinhTanEmployees = await this.sortEmployeesByStationOrder(benGoLongBinhTanEmployees);
-    const allBH03PriorityEmployees = [...sortedNga3HangDauEmployees, ...sortedBenGoLongBinhTanEmployees];
+    const allBH03PriorityEmployees = [...sortedNga3HangDauEmployees];
     
     for (const employee of allBH03PriorityEmployees) {
       if (!addToRoute(employee, bh03Employees, 'BH03')) {
@@ -1568,6 +1517,62 @@ export class PdfExportService {
     }
 
     return updatedRoutes;
+  }
+
+  private isNga4ThuDucStation(station: string | undefined): boolean {
+    if (!station) return false;
+    const s = station.toLowerCase().trim();
+    return s.includes('ngã 4 thủ đức') || s.includes('nga 4 thu duc');
+  }
+
+  /**
+   * Rebalance Ngã 4 Thủ Đức employees between HCM01 and HCM02.
+   * Database may map all Ngã 4 to one route; this splits them by vehicle capacity.
+   * Alphabetically-last employees (by name) go to HCM01 (the smaller portion).
+   */
+  private async rebalanceHCMNga4(routes: RouteInfo[], vehicleAssignments?: RouteVehicleAssignment[]): Promise<RouteInfo[]> {
+    const hcm01Route = routes.find(r => r.routeName === 'HCM01');
+    const hcm02Route = routes.find(r => r.routeName === 'HCM02');
+
+    if (!hcm01Route || !hcm02Route) return routes;
+
+    const hcm01All = hcm01Route.registrations || [];
+    const hcm02All = hcm02Route.registrations || [];
+
+    // Pool all Ngã 4 from both HCM routes
+    const hcm01Exclusive = hcm01All.filter(emp => !this.isNga4ThuDucStation(emp.tramXe));
+    const hcm02Exclusive = hcm02All.filter(emp => !this.isNga4ThuDucStation(emp.tramXe));
+    const allNga4 = [
+      ...hcm01All.filter(emp => this.isNga4ThuDucStation(emp.tramXe)),
+      ...hcm02All.filter(emp => this.isNga4ThuDucStation(emp.tramXe))
+    ];
+
+    if (allNga4.length === 0) return routes;
+
+    // Sort Ngã 4 alphabetically by name (Vietnamese)
+    const sortedNga4 = [...allNga4].sort((a, b) => a.hoTen.localeCompare(b.hoTen, 'vi'));
+
+    // Equal distribution: split total HCM employees evenly, max 15 per route (16-seat vehicle)
+    const totalHCM = hcm01Exclusive.length + hcm02Exclusive.length + sortedNga4.length;
+    const hcm01Target = Math.floor(totalHCM / 2);
+    let nga4ToHCM01Count = Math.max(0, Math.min(hcm01Target - hcm01Exclusive.length, sortedNga4.length));
+    // Respect 15-employee max per HCM route
+    nga4ToHCM01Count = Math.min(nga4ToHCM01Count, Math.max(0, 15 - hcm01Exclusive.length));
+
+    // Alphabetically-last employees go to HCM01
+    const nga4ForHCM01 = nga4ToHCM01Count > 0 ? sortedNga4.slice(-nga4ToHCM01Count) : [];
+    const nga4ForHCM02 = sortedNga4.slice(0, sortedNga4.length - nga4ToHCM01Count);
+
+    const newHCM01 = await this.sortEmployeesByStationOrder([...hcm01Exclusive, ...nga4ForHCM01]);
+    const newHCM02 = await this.sortEmployeesByStationOrder([...hcm02Exclusive, ...nga4ForHCM02]);
+
+    console.log(`PDF Export - HCM rebalance: HCM01=${newHCM01.length} (${hcm01Exclusive.length} exclusive + ${nga4ForHCM01.length} Ngã 4), HCM02=${newHCM02.length}`);
+
+    return routes.map(r => {
+      if (r.routeName === 'HCM01') return { ...r, registrations: newHCM01 };
+      if (r.routeName === 'HCM02') return { ...r, registrations: newHCM02 };
+      return r;
+    });
   }
 
   /**

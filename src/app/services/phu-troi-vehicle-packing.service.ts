@@ -3,7 +3,9 @@ import { PhuTroiVehicleRouteSortService, SortableRegistration } from './phu-troi
 import {
   PHU_TROI_FLOATING_ORDER,
   PHU_TROI_FLOATING_RULES,
+  PHU_TROI_MAX_TAXI_OVERFLOW,
   PHU_TROI_NON_SHUTTLE_STATIONS,
+  PHU_TROI_ROUTES,
   PHU_TROI_STATIONS,
   PhuTroiFloatingTarget,
 } from './phu-troi-station-zones';
@@ -44,6 +46,8 @@ export interface PackingFleetVehicle {
   driverPhone?: string;
   capacity: number;
   optional?: boolean;
+  /** Xe lớn dự bị: chỉ lấy khi nhờ nó bớt được xe, hoặc không đủ xe 16 chỗ. */
+  reserve?: boolean;
 }
 
 const SELF_COMMUTE_ROUTE = 'TỰ TÚC';
@@ -51,6 +55,9 @@ const ROUTE_ORDER = ['HCM01', 'HCM02', 'BH01', 'BH02', 'BH03'];
 const DEFAULT_CAPACITY = 15;
 const MIN_VEHICLES = 4;
 const TEMP_PLATE = '16C - (chưa gán xe)';
+/** Giá trị tạm khi xe chưa có tài xế (xe tạm, hoặc danh mục xe thiếu thông tin). */
+const DEFAULT_DRIVER_NAME = 'Chưa phân công';
+const DEFAULT_DRIVER_PHONE = 'Chưa cập nhật';
 /** Taxi 4 chỗ chở tối đa 3 người, taxi 7 chỗ chở tối đa 6 người (trừ ghế tài xế). */
 const TAXI_4_CAPACITY = 3;
 const TAXI_7_CAPACITY = 6;
@@ -70,10 +77,13 @@ export function passengerCapacityOf(vehicleType: string | undefined, plate: stri
   const type = (vehicleType || '').toLowerCase();
   if (/(^|\D)4\s*ch/.test(type)) return TAXI_4_CAPACITY;
   if (/taxi/.test(type)) return TAXI_7_CAPACITY;
-  const text = `${type} ${plate || ''}`.toLowerCase();
-  if (/45/.test(text)) return 44;
-  if (/29/.test(text)) return 28;
-  if (/16/.test(text)) return 15;
+  if (/(^|\D)7\s*ch/.test(type)) return TAXI_7_CAPACITY;
+  // Loại xe quyết định; chỉ khi không ghi loại mới đọc tiền tố trong biển số (số trong biển số dễ gây nhầm).
+  for (const text of [type, (plate || '').toLowerCase().match(/^\s*\d{2}c(?=\s*-)/)?.[0] || '']) {
+    if (/45/.test(text)) return 44;
+    if (/29/.test(text)) return 28;
+    if (/16/.test(text)) return 15;
+  }
   return DEFAULT_CAPACITY;
 }
 
@@ -85,12 +95,15 @@ function plateKey(plate: string): string {
 /**
  * Xếp nhân viên phụ trội lên xe theo cách người điều xe làm trong các PDF "DS PHỤ TRỘI" (xem phu-troi-station-zones.ts):
  * 1) bỏ người đi tự túc / ca qua đêm;
- * 2) chia trạm thành 4 cụm theo lộ trình (HCM | B | C | D) và phân đội xe cho từng cụm theo số người và sức chứa
+ * 2) dùng ít xe nhất (dư tối đa PHU_TROI_MAX_TAXI_OVERFLOW người thì đi taxi, không thuê thêm xe);
+ *    thiếu ghế thì người ở trạm gần công ty nhất đi taxi;
+ *    chỉ cần 1 xe thì gom tất cả; 2 xe thì một xe đi HCM (kèm trạm linh động), một xe đi Biên Hòa;
+ * 3) từ 3 xe: chia trạm thành 4 cụm theo lộ trình (HCM | B | C | D) và phân đội xe cho từng cụm theo số người và sức chứa
  *    (cụm đông dùng nhiều xe, cụm ít người dùng chung một xe với cụm kề);
- * 3) cụm HCM có hai xe thì xe "phía bắc" nhận Bà Chiểu/Gò Vấp/Hóc Môn, xe "phía nam" nhận RMK/Hàng Xanh/Hòa Hảo,
+ * 4) cụm HCM có hai xe thì xe "phía bắc" nhận Bà Chiểu/Gò Vấp/Hóc Môn, xe "phía nam" nhận RMK/Hàng Xanh/Hòa Hảo,
  *    còn Thủ Đức chia theo chữ cái tên cho cân tải;
- * 4) trạm linh động (Phước Tân, Bến Gỗ, Long Bình Tân, Vũng Tàu) lên xe còn chỗ theo thứ tự ưu tiên;
- * 5) xe nào quá sức chứa thì chuyển nguyên trạm cuối sang xe còn chỗ, hết xe thì đi taxi.
+ * 5) trạm linh động (Phước Tân, Bến Gỗ, Long Bình Tân, Vũng Tàu) lên xe còn chỗ theo thứ tự ưu tiên;
+ * 6) xe nào quá sức chứa thì chuyển người sang xe còn chỗ: trạm linh động trước, rồi xe cùng hướng, cuối cùng xe bất kỳ.
  */
 @Injectable({ providedIn: 'root' })
 export class PhuTroiVehiclePackingService {
@@ -142,6 +155,20 @@ export class PhuTroiVehiclePackingService {
         });
       }
     }
+    // Phân công không ghi tuyến (routeCode rỗng) là xe lớn dự bị.
+    for (const assignment of assignments.filter(a => !a.routeCode)) {
+      const plate = assignment.assignedVehicle.licensePlate.trim();
+      const key = plateKey(plate);
+      if (!key || fleet.has(key)) continue;
+      fleet.set(key, {
+        plate,
+        routes: [],
+        driverName: (assignment.assignedDriver?.driverName || '').trim(),
+        driverPhone: (assignment.assignedDriver?.phoneNumber || '').trim(),
+        capacity: passengerCapacityOf(assignment.assignedVehicle.vehicleType, plate),
+        reserve: true,
+      });
+    }
     const vehicles = [...fleet.values()];
     for (let i = vehicles.length; i < MIN_VEHICLES; i++) {
       vehicles.push({ plate: TEMP_PLATE, routes: [], capacity: DEFAULT_CAPACITY, optional: true });
@@ -149,20 +176,25 @@ export class PhuTroiVehiclePackingService {
     return this.planForFleet(routes.flatMap(r => r.registrations), vehicles);
   }
 
-  /** Xếp người lên đội xe cho trước (xe thật theo thứ tự trước, xe tạm optional ở cuối). Hết xe thì đi taxi. */
+  /** Xếp người lên đội xe cho trước (xe thật trước, xe tạm optional ở cuối), chỉ dùng số xe cần thiết. Thiếu ghế thì đi taxi. */
   planForFleet<T extends SortableRegistration>(registrations: T[], vehicles: PackingFleetVehicle[]): VehicleLoad<T>[] {
     const riders = registrations.filter(r => !this.isSelfCommute(r));
-    const loads = this.assignByFleet(riders, vehicles);
-    const result: VehicleLoad<T>[] = vehicles.map((vehicle, index) => ({
+    const used = this.chooseVehicles(riders, vehicles);
+    const { boarding, taxiRiders } = this.splitForTaxi(riders, used.reduce((n, v) => n + v.capacity, 0));
+    const loads = this.assignByFleet(boarding, used);
+    const usedCodes = new Set(used.flatMap(v => v.routes || []));
+    const result: VehicleLoad<T>[] = used.map((vehicle, index) => ({
       plateDisplay: vehicle.plate,
-      routeLabel: (vehicle.routes || []).join(', ') || 'XE TẠM',
-      driverName: vehicle.driverName || '',
-      driverPhone: vehicle.driverPhone || '',
+      routeLabel:
+        (vehicle.routes || []).join(', ') ||
+        (vehicle.reserve && loads.perVehicle[index].length ? this.freeRouteCode(loads.perVehicle[index], usedCodes) : 'XE TẠM'),
+      driverName: vehicle.driverName || DEFAULT_DRIVER_NAME,
+      driverPhone: vehicle.driverPhone || DEFAULT_DRIVER_PHONE,
       isTaxi: false,
       registrations: loads.perVehicle[index],
     }));
-    // Hết xe: phần còn lại đi taxi (dưới 4 người taxi 4 chỗ, từ 4 người taxi 7 chỗ).
-    for (const taxi of this.pack(loads.leftover, [])) {
+    // Thiếu ghế: phần còn lại đi taxi (dưới 4 người taxi 4 chỗ, từ 4 người taxi 7 chỗ).
+    for (const taxi of this.pack([...taxiRiders, ...loads.leftover], [])) {
       result.push({
         plateDisplay: `TAXI ${taxiSeatsOf(taxi.registrations.length)} chỗ`,
         routeLabel: 'TAXI',
@@ -173,6 +205,87 @@ export class PhuTroiVehiclePackingService {
       });
     }
     return result.filter(load => load.registrations.length > 0);
+  }
+
+  /** Mã tuyến cho xe dự bị: mã đầu tiên còn trống của hướng đông người nhất trên xe. */
+  private freeRouteCode<T extends SortableRegistration>(riders: T[], usedCodes: Set<string>): string {
+    const count = (direction: string) => riders.filter(r => this.directionOfStation(r.tramXe || '') === direction).length;
+    const direction = count('HCM') > count('BH') ? 'HCM' : 'BH';
+    let index = 1;
+    while (usedCodes.has(`${direction}0${index}`)) index++;
+    const code = `${direction}0${index}`;
+    usedCodes.add(code);
+    return code;
+  }
+
+  /**
+   * Chọn ít xe nhất chở được mọi người, cho phép dư tối đa PHU_TROI_MAX_TAXI_OVERFLOW người đi taxi.
+   * Xe lớn dự bị (reserve) không được một mình thay hai xe của hai hướng (30/11: 24 người đi 2 xe 16 chỗ);
+   * nhờ nó bớt được xe thì lấy (01/12: 58 người đi 16 + 16 + 29 chỗ thay vì 4 xe 16 chỗ).
+   * Cùng số xe thì ưu tiên: xe thật trước xe tạm, xe của tuyến trước xe dự bị, đủ hướng (HCM/BH) theo mã tuyến, chở hết không cần taxi,
+   * sức chứa vừa đủ, rồi theo thứ tự trong đội xe. Không đủ xe thì dùng tất cả.
+   */
+  private chooseVehicles<T extends SortableRegistration>(
+    riders: T[],
+    vehicles: PackingFleetVehicle[]
+  ): PackingFleetVehicle[] {
+    if (!riders.length) return [];
+    const directions = new Set(riders.map(r => this.directionOfStation(r.tramXe || '')).filter(Boolean));
+    let best: { score: number[]; subset: PackingFleetVehicle[] } | null = null;
+    const visit = (start: number, subset: PackingFleetVehicle[], size: number) => {
+      if (subset.length === size) {
+        const capacity = subset.reduce((n, v) => n + v.capacity, 0);
+        if (capacity < riders.length - PHU_TROI_MAX_TAXI_OVERFLOW) return;
+        if (size === 1 && subset[0].reserve && directions.size > 1) return;
+        const covered = [...directions].filter(d => subset.some(v => v.routes?.some(code => code.startsWith(d!)))).length;
+        const fits = capacity >= riders.length;
+        const score = [
+          subset.filter(v => v.optional).length,
+          subset.filter(v => v.reserve).length,
+          -covered,
+          fits ? 0 : 1,
+          fits ? capacity : -capacity,
+        ];
+        const diff = best ? score.map((x, i) => x - best!.score[i]).find(d => d !== 0) ?? 0 : -1;
+        if (diff < 0) best = { score, subset: [...subset] };
+        return;
+      }
+      for (let i = start; i < vehicles.length; i++) visit(i + 1, [...subset, vehicles[i]], size);
+    };
+    for (let size = 1; size <= vehicles.length && !best; size++) visit(0, [], size);
+    return best ? (best as { subset: PackingFleetVehicle[] }).subset : vehicles;
+  }
+
+  /** Thiếu ghế thì những người ở trạm gần công ty nhất đi taxi (cước thấp nhất). */
+  private splitForTaxi<T extends SortableRegistration>(riders: T[], capacity: number): { boarding: T[]; taxiRiders: T[] } {
+    const excess = Math.max(0, riders.length - capacity);
+    const nearestFirst = [...riders].sort(
+      (a, b) =>
+        this.distanceFromCompany(a.tramXe || '') - this.distanceFromCompany(b.tramXe || '') ||
+        (b.hoTen || '').localeCompare(a.hoTen || '', 'vi')
+    );
+    return { taxiRiders: nearestFirst.slice(0, excess), boarding: nearestFirst.slice(excess) };
+  }
+
+  /**
+   * Độ xa tương đối so với công ty: trạm linh động gần nhất (theo thứ tự trong bảng trạm), các trạm khác theo số trạm
+   * phải đi qua trên tuyến ngắn nhất. Trạm lạ coi là xa nhất.
+   */
+  private distanceFromCompany(tramXe: string): number {
+    const station = PHU_TROI_STATIONS[this.sortService.stationRank(tramXe)];
+    if (!station) return Number.MAX_SAFE_INTEGER;
+    if (station.cls === 'LINH_DONG') return PHU_TROI_STATIONS.indexOf(station);
+    const stops = Object.values(PHU_TROI_ROUTES)
+      .map(route => route.findIndex(name => name.startsWith(station.name)))
+      .filter(index => index >= 0);
+    return stops.length ? 100 + Math.min(...stops) : Number.MAX_SAFE_INTEGER;
+  }
+
+  /** Hướng đi của trạm; trạm linh động và trạm lạ không thuộc riêng hướng nào. */
+  private directionOfStation(tramXe: string): 'HCM' | 'BH' | null {
+    const cls = PHU_TROI_STATIONS[this.sortService.stationRank(tramXe)]?.cls;
+    if (!cls || cls === 'LINH_DONG') return null;
+    return cls === 'THU_DUC' || cls === 'BAC' || cls === 'NAM' ? 'HCM' : 'BH';
   }
 
   private assignByFleet<T extends SortableRegistration>(
@@ -241,7 +354,17 @@ export class PhuTroiVehiclePackingService {
     let endV = -1;
     for (let v = nReal; v <= nVeh; v++) if (f[4][v] < INF && (endV < 0 || f[4][v] < f[4][endV])) endV = v;
     const zoneVehicles: number[][] = [[], [], [], []];
-    if (endV < 0) {
+    // Đúng 2 xe và có người cả hai hướng: một xe đi HCM, một xe đi Biên Hòa (xếp tay 30/11).
+    const bhDemand = demand[1] + demand[2] + demand[3];
+    const twoWay = nVeh === 2 && demand[0] > 0 && bhDemand > 0;
+    if (twoWay) {
+      const serves = (v: number, direction: string) => !!vehicles[v].routes?.some(code => code.startsWith(direction));
+      let hcm = (serves(1, 'HCM') && !serves(0, 'HCM')) || (serves(0, 'BH') && !serves(1, 'BH')) ? 1 : 0;
+      // Xe khác cỡ: hướng đông hơn lấy xe lớn hơn.
+      if (caps[0] !== caps[1]) hcm = (demand[0] >= bhDemand) === (caps[0] > caps[1]) ? 0 : 1;
+      const bh = 1 - hcm;
+      zoneVehicles.splice(0, 4, [hcm], [bh], [bh], [bh]);
+    } else if (endV < 0) {
       // Không phân được (vd. nhiều xe thật hơn số cụm có người): dồn vào xe đầu, phần quá tải tự chuyển / đi taxi.
       for (let z = 0; z < 4; z++) zoneVehicles[z] = [0];
     } else {
@@ -257,7 +380,6 @@ export class PhuTroiVehiclePackingService {
     }
 
     // 2) Đặt người của từng cụm lên xe của cụm đó.
-    const position = new Map<T[], number>();
     const add = (vehicle: number, group: T[]) => {
       if (group.length) perVehicle[vehicle].push(group);
     };
@@ -307,13 +429,6 @@ export class PhuTroiVehiclePackingService {
         add(vs[k], group);
       }
     }
-    // Trạm của cụm khác đi chung xe với cụm HCM thì đứng trước các trạm HCM (xếp tay 09/11: An Bình trước Thủ Đức).
-    for (const vehicle of hcmVehicles) {
-      for (const group of perVehicle[vehicle]) {
-        if (!['THU_DUC', 'BAC', 'NAM'].includes(classOf(group) || '')) position.set(group, rankOf(group) - 1000);
-      }
-    }
-
     // 3) Trạm linh động theo thứ tự và ưu tiên trong bảng cấu hình.
     const room = (vehicle: number) => caps[vehicle] - size(perVehicle[vehicle]);
     const fit = (group: T[], candidates: number[], spare = 0) =>
@@ -337,7 +452,9 @@ export class PhuTroiVehiclePackingService {
     const floaters = by('LINH_DONG').sort((a, b) => floaterOrder(a) - floaterOrder(b));
     for (const group of floaters) {
       let chosen: number | undefined;
-      for (const target of PHU_TROI_FLOATING_RULES[floaterName(group)] || []) {
+      // Ngày 2 xe: trạm linh động lên xe HCM trước, hết chỗ mới sang xe Biên Hòa.
+      if (twoWay) chosen = fit(group, zoneVehicles[0]) ?? fit(group, zoneVehicles[1]);
+      for (const target of twoWay ? [] : PHU_TROI_FLOATING_RULES[floaterName(group)] || []) {
         // _SPARE: chỉ lên nếu xe vẫn còn ít nhất một ghế trống sau khi đón cả trạm.
         chosen = fit(group, pool(target), target.endsWith('_SPARE') ? 1 : 0);
         if (chosen !== undefined) break;
@@ -355,43 +472,72 @@ export class PhuTroiVehiclePackingService {
       add(best, group);
     }
 
-    // 4) Quá sức chứa: chuyển nguyên trạm cuối sang xe còn chỗ gần nhất, không xe nào nhận được thì để taxi.
-    const positionOf = (g: T[]) => position.get(g) ?? rankOf(g);
-    const sortGroups = (list: T[][]) => list.sort((a, b) => positionOf(a) - positionOf(b));
-    const spill: T[][] = [];
+    // 4) Quá sức chứa: chuyển người sang xe còn chỗ. Thứ tự xét: trạm linh động, trạm đi được xe cùng hướng,
+    // cuối cùng trạm gần công ty nhất sang xe bất kỳ. Hết chỗ ở mọi xe thì đi taxi.
+    const isFloater = (g: T[]) => classOf(g) === 'LINH_DONG';
+    const directionOf = (g: T[]) => this.directionOfStation(g[0].tramXe || '');
+    const distanceOf = (g: T[]) => this.distanceFromCompany(g[0].tramXe || '');
+    // Trạm linh động đón đầu tiên; trạm Biên Hòa đi chung xe HCM đứng trước các trạm HCM (xếp tay 09/11).
+    const positionOf = (g: T[], vehicle: number) => {
+      if (isFloater(g)) return rankOf(g) - 2000;
+      return zoneVehicles[0].includes(vehicle) && directionOf(g) === 'BH' ? rankOf(g) - 1000 : rankOf(g);
+    };
+    const sortGroups = (list: T[][], vehicle: number) => list.sort((a, b) => positionOf(a, vehicle) - positionOf(b, vehicle));
+    const move = (from: number, group: T[], to: number, count: number) => {
+      const moved = group.splice(group.length - count, count);
+      if (!group.length) perVehicle[from].splice(perVehicle[from].indexOf(group), 1);
+      const same = perVehicle[to].find(g => rankOf(g) === rankOf(moved));
+      if (same) {
+        same.push(...moved);
+        same.splice(0, same.length, ...this.sortService.sortRegistrations(same));
+      } else {
+        perVehicle[to].push(moved);
+      }
+    };
+    const leftover: T[] = [];
     perVehicle.forEach((vehicleGroups, vehicle) => {
-      sortGroups(vehicleGroups);
       while (size(vehicleGroups) > caps[vehicle]) {
         const excess = size(vehicleGroups) - caps[vehicle];
-        const tail = vehicleGroups[vehicleGroups.length - 1];
-        if (vehicleGroups.length === 1 || tail.length > excess) {
-          const moved = tail.splice(tail.length - Math.min(excess, tail.length), Math.min(excess, tail.length));
-          if (tail.length === 0) vehicleGroups.pop();
-          spill.push(moved);
-        } else {
-          spill.push(vehicleGroups.pop() as T[]);
+        const targets = perVehicle
+          .map((_, i) => i)
+          .filter(i => i !== vehicle && room(i) > 0)
+          .sort((a, b) => room(b) - room(a) || a - b);
+        if (!targets.length) {
+          const nearest = [...vehicleGroups].sort((a, b) => distanceOf(a) - distanceOf(b))[0];
+          const count = Math.min(excess, nearest.length);
+          leftover.push(...nearest.splice(nearest.length - count, count));
+          if (!nearest.length) vehicleGroups.splice(vehicleGroups.indexOf(nearest), 1);
+          continue;
         }
+
+        const floating = vehicleGroups.filter(isFloater);
+        if (floating.length) {
+          // Ưu tiên chuyển nguyên trạm: trạm nhỏ nhất đủ giải quyết phần dư, không có thì trạm lớn nhất còn vừa.
+          const whole = floating.filter(g => g.length <= room(targets[0]));
+          const enough = whole.filter(g => g.length >= excess).sort((a, b) => a.length - b.length)[0];
+          const wholeGroup = enough ?? whole.sort((a, b) => b.length - a.length)[0];
+          // Không trạm nào chuyển nguyên được thì chỉ tách đúng số người dư.
+          const group = wholeGroup ?? floating[0];
+          move(vehicle, group, targets[0], wholeGroup ? group.length : Math.min(excess, group.length, room(targets[0])));
+          continue;
+        }
+
+        const sameDirection = (g: T[]) => targets.filter(t => perVehicle[t].some(o => directionOf(o) === directionOf(g)));
+        // Xe cùng hướng: chuyển trạm cuối lộ trình sang xe đang đón trạm gần nó nhất.
+        const tail = sortGroups(vehicleGroups, vehicle).slice().reverse().find(g => sameDirection(g).length);
+        if (tail) {
+          const nearestStop = (t: number) => Math.min(...perVehicle[t].map(g => Math.abs(rankOf(g) - rankOf(tail))));
+          const target = sameDirection(tail).sort((a, b) => nearestStop(a) - nearestStop(b))[0];
+          move(vehicle, tail, target, Math.min(excess, tail.length, room(target)));
+          continue;
+        }
+
+        const nearest = [...vehicleGroups].sort((a, b) => distanceOf(a) - distanceOf(b))[0];
+        move(vehicle, nearest, targets[0], Math.min(excess, nearest.length, room(targets[0])));
       }
     });
-    const leftover: T[] = [];
-    spill.sort((a, b) => rankOf(a) - rankOf(b));
-    for (const group of spill) {
-      let best = -1;
-      let bestDistance = Infinity;
-      perVehicle.forEach((vehicleGroups, vehicle) => {
-        if (size(vehicleGroups) + group.length > caps[vehicle]) return;
-        const nearest = Math.min(999, ...vehicleGroups.map(g => Math.abs(rankOf(g) - rankOf(group))));
-        const distance = nearest + (vehicles[vehicle].optional ? 1000 : 0);
-        if (best === -1 || distance < bestDistance) {
-          best = vehicle;
-          bestDistance = distance;
-        }
-      });
-      if (best === -1) leftover.push(...group);
-      else perVehicle[best].push(group);
-    }
 
-    return { perVehicle: perVehicle.map(vehicleGroups => sortGroups(vehicleGroups).flat()), leftover };
+    return { perVehicle: perVehicle.map((vehicleGroups, vehicle) => sortGroups(vehicleGroups, vehicle).flat()), leftover };
   }
 
   /**

@@ -10,6 +10,17 @@ export interface SortableRegistration {
  * Logic riêng: thứ tự trạm dọc lộ trình thực tế (phụ trời), không dùng chung với PdfExportService.
  * Danh mục trạm lấy từ mẫu Excel/PDF phụ trời; có thể bổ sung thêm chuỗi vào ORDER.
  */
+/** Cách viết đầy đủ → viết tắt, để "Bệnh viện 7B" và "BV 7B" là cùng một trạm (áp dụng trên chuỗi đã bỏ dấu). */
+const STATION_ABBREVIATIONS: readonly [RegExp, string][] = [
+  [/\bbenh vien\b/g, 'bv'],
+  [/\bgiao xu\b/g, 'gx'],
+  [/\bnga ba\b/g, 'nga 3'],
+  [/\bnga tu\b/g, 'nga 4'],
+  [/\bchung cu\b/g, 'cc'],
+  [/\btieu hoc\b/g, 'th'],
+  [/\buy ban nhan dan\b/g, 'ubnd'],
+];
+
 @Injectable({ providedIn: 'root' })
 export class PhuTroiVehicleRouteSortService {
   /**
@@ -31,20 +42,32 @@ export class PhuTroiVehicleRouteSortService {
     return s;
   }
 
+  /** Khóa so khớp trạm: như fold, thêm quy đổi cách viết đầy đủ về viết tắt. */
+  stationKey(tramXe: string): string {
+    return STATION_ABBREVIATIONS.reduce((s, [full, short]) => s.replace(full, short), this.fold(tramXe));
+  }
+
+  /** Tên trạm in trên phiếu: trạm có trong danh mục (kể cả viết khác kiểu viết tắt) thì ghi theo danh mục. */
+  stationName(tramXe: string): string {
+    const key = this.stationKey(tramXe);
+    const known = PhuTroiVehicleRouteSortService.STATION_ORDER.find(o => this.stationKey(o) === key);
+    return known ?? tramXe.trim();
+  }
+
   /**
    * Chỉ số trạm trên lộ trình.
    * Chọn mẫu khớp **dài nhất** (tránh “Hàng Xanh” nuốt cả “Hàng Xanh (Gần Văn Thánh)” sai thứ tự).
    */
   stationRank(tramXe: string): number {
-    const t = this.fold(tramXe);
+    const t = this.stationKey(tramXe);
     if (!t) return 50000;
     // Trùng tên hoàn toàn thì ưu tiên (tránh "Hàng Xanh" bị tính thành "Hàng Xanh (Gần Văn Thánh)").
-    const exact = PhuTroiVehicleRouteSortService.STATION_ORDER.findIndex(o => this.fold(o) === t);
+    const exact = PhuTroiVehicleRouteSortService.STATION_ORDER.findIndex(o => this.stationKey(o) === t);
     if (exact >= 0) return exact;
     let bestIndex = -1;
     let bestLen = -1;
     for (let i = 0; i < PhuTroiVehicleRouteSortService.STATION_ORDER.length; i++) {
-      const o = this.fold(PhuTroiVehicleRouteSortService.STATION_ORDER[i]);
+      const o = this.stationKey(PhuTroiVehicleRouteSortService.STATION_ORDER[i]);
       if (!o) continue;
       if (t.includes(o) || o.includes(t)) {
         if (o.length > bestLen || (o.length === bestLen && (bestIndex < 0 || i < bestIndex))) {
@@ -66,8 +89,8 @@ export class PhuTroiVehicleRouteSortService {
       const rb = this.stationRank(b.tramXe || '');
       if (ra !== rb) return ra - rb;
       // Cùng thứ hạng (vd. nhiều trạm lạ hoặc "Tự túc"/"Tự Túc"): gom cùng tên trạm (không phân biệt hoa thường) lại với nhau.
-      const sa = this.fold((a.tramXe || '').trim());
-      const sb = this.fold((b.tramXe || '').trim());
+      const sa = this.stationKey(a.tramXe || '');
+      const sb = this.stationKey(b.tramXe || '');
       if (sa !== sb) return sa < sb ? -1 : 1;
       return (a.hoTen || '').localeCompare(b.hoTen || '', 'vi', { sensitivity: 'base' });
     });

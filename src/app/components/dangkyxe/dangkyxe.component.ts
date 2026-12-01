@@ -1,6 +1,5 @@
 import { Component, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { firstValueFrom } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatIconModule } from '@angular/material/icon';
@@ -20,7 +19,7 @@ import { RegistrationFormDialogComponent } from './registration-form-dialog/regi
 import { DuplicateDataDialogComponent } from './duplicate-data-dialog/duplicate-data-dialog.component';
 import { ImportErrorDialogComponent } from './import-error-dialog.component';
 import { ImportFormatErrorDialogComponent } from './import-format-error-dialog.component';
-import { ImportFormatError } from '../../services/excel-import-sanitize';
+import { ImportFormatError, isPersonName } from '../../services/excel-import-sanitize';
 import { Registration } from '../../models/registration.model';
 import { ExcelService } from '../../services/excel.service';
 import { VersionService } from '../../services/version.service';
@@ -33,8 +32,8 @@ import { StationAssignmentPdfExportService } from '../../services/station-assign
 import { RouteDetailService } from '../../services/route-detail.service';
 import { DataCacheService } from '../../services/data-cache.service';
 import { StationAssignmentDialogComponent } from '../quan-ly-xe-dua-don/station-assignment-dialog/station-assignment-dialog.component';
-import { RouteVehicleAssignmentDialogComponent } from '../quan-ly-xe-dua-don/route-vehicle-assignment-dialog/route-vehicle-assignment-dialog.component';
 import { AuthService } from '../../services/auth.service';
+import { buildDefaultVehicleAssignments } from '../../services/phu-troi-default-assignment';
 import { DangKyPhanXe, LoaiCa, PhongBan, DriverInfo, StationAssignment, PDFExportData } from '../../models/vehicle.model';
 import { MatSidenavModule } from '@angular/material/sidenav';
 import { MatListModule } from '@angular/material/list';
@@ -124,7 +123,7 @@ export class DangKyXeComponent implements OnInit {
     private routeDetailService: RouteDetailService,
     private dataCacheService: DataCacheService,
     // private pdfExportEmployeeStationService: PdfExportEmployeeStationService,
-    private authService: AuthService
+    private authService: AuthService,
   ) {}
 
   toggleSidenav(): void {
@@ -2077,7 +2076,7 @@ export class DangKyXeComponent implements OnInit {
   }
 
   /**
-   * Export registrations to PDF with vehicle assignment dialog
+   * Xuất phiếu phụ trội (PDF) cho ngày đang chọn, xếp xe tự động
    */
   async exportToPDF(): Promise<void> {
     try {
@@ -2093,8 +2092,19 @@ export class DangKyXeComponent implements OnInit {
       // Set loading state
       this.isExportingPDF = true;
 
-      // Open vehicle assignment dialog first for selected day
-      await this.openRouteVehicleAssignmentDialog();
+      const data = await this.prepareOvertimeExport();
+      if (!data) return;
+
+      await this.phuTroiVehicleRoutePdfService.exportVehicleRouteOrderedPdf({
+        routeGroups: data.routeGroups,
+        assignments: data.assignments,
+        selectedDate: data.date
+      });
+      this.snackBar.open('File PDF đã được tạo thành công!', 'Đóng', {
+        duration: 3000,
+        horizontalPosition: 'right',
+        verticalPosition: 'top'
+      });
 
     } catch (error) {
       console.error('Error exporting PDF:', error);
@@ -2110,7 +2120,7 @@ export class DangKyXeComponent implements OnInit {
   }
 
   /**
-   * Export registrations to Excel with vehicle assignment dialog
+   * Xuất phiếu phụ trội (Excel) cho ngày đang chọn, xếp xe giống PDF
    */
   async exportToExcel(): Promise<void> {
     try {
@@ -2126,8 +2136,19 @@ export class DangKyXeComponent implements OnInit {
       // Set loading state
       this.isExportingExcel = true;
 
-      // Open vehicle assignment dialog first for selected day
-      await this.openRouteVehicleAssignmentDialogForExcel();
+      const data = await this.prepareOvertimeExport();
+      if (!data) return;
+
+      await this.excelExportService.exportOvertimeReportExcelWithVehicleAssignments(
+        data.assignments,
+        data.date,
+        data.routeGroups
+      );
+      this.snackBar.open('File Excel đã được tạo thành công!', 'Đóng', {
+        duration: 3000,
+        horizontalPosition: 'right',
+        verticalPosition: 'top'
+      });
 
     } catch (error) {
       console.error('Error exporting Excel:', error);
@@ -2143,227 +2164,33 @@ export class DangKyXeComponent implements OnInit {
   }
 
   /**
-   * Open route vehicle assignment dialog for Excel export
+   * Dữ liệu chung cho PDF và Excel: đăng ký của ngày đang chọn gom theo tuyến và xe gán tự động,
+   * để hai file luôn xếp giống nhau. Trả về null (đã báo người dùng) khi không đủ dữ liệu.
    */
-  async openRouteVehicleAssignmentDialogForExcel(): Promise<void> {
-    try {
-      // Get real data from selected day's registrations
-      const todayRegistrations = await this.getSelectedDateRegistrations();
-      if (todayRegistrations.length === 0) {
-        const base = this.displayDate || this.startDate || new Date();
-        const dateStr = this.getVietnamDateString(base);
-        this.snackBar.open(`Không có dữ liệu đăng ký cho ngày ${dateStr}!`, 'Đóng', {
-          duration: 3000,
-          horizontalPosition: 'right',
-          verticalPosition: 'top'
-        });
-        return;
-      }
+  private async prepareOvertimeExport(): Promise<{
+    date: Date;
+    routeGroups: { routeName: string; registrations: Registration[] }[];
+    assignments: ReturnType<typeof buildDefaultVehicleAssignments>;
+  } | null> {
+    const date = this.displayDate || this.startDate || new Date();
+    const notify = (message: string) =>
+      this.snackBar.open(message, 'Đóng', { duration: 3000, horizontalPosition: 'right', verticalPosition: 'top' });
 
-      // Load danh sách tuyến từ cache
-      const routeDetails = this.dataCacheService.getRouteDetails();
-      console.log('Dialog Excel - Route details from cache:', routeDetails.length);
-      console.log('Dialog Excel - Available routes:', [...new Set(routeDetails.map(detail => detail.maTuyenXe))]);
-      
-      // Group registrations by route using the same logic as PDF generation
-      const routeGroups = await this.groupRegistrationsByRouteForDialog(todayRegistrations);
-      console.log('Dialog Excel - Route groups after grouping:', routeGroups.map(rg => `${rg.routeName} (${rg.registrations?.length || 0} employees)`));
-      // Tạo danh sách tuyến từ routeGroups (đã được xử lý logic phân chia)
-      const realRoutes = routeGroups
-        .map(routeGroup => ({
-          routeId: routeGroup.routeName,
-          routeName: routeGroup.routeName, // Sử dụng routeName từ routeGroup
-          routeCode: routeGroup.routeName,
-          employeeCount: routeGroup.registrations?.length || 0
-        }))
-        .filter(route => route.employeeCount > 0) // Bỏ qua tuyến không có nhân viên
-        .sort((a, b) => {
-          // Sắp xếp: HCM01, HCM02 trước, sau đó các tuyến BH
-          if (a.routeCode === 'HCM01') return -1;
-          if (b.routeCode === 'HCM01') return 1;
-          if (a.routeCode === 'HCM02') return -1;
-          if (b.routeCode === 'HCM02') return 1;
-          return a.routeCode.localeCompare(b.routeCode);
-        });
-      
-      // Load real vehicles from Firebase
-      const vehicles = await this.firestoreService.getAllXeDuaDon();
-
-      if (vehicles.length === 0) {
-        this.snackBar.open('Không có dữ liệu xe đưa đón!', 'Đóng', {
-          duration: 3000,
-          horizontalPosition: 'right',
-          verticalPosition: 'top'
-        });
-        return;
-      }
-
-      console.log('Loaded vehicles from Firebase:', vehicles);
-      console.log('Real route groups:', realRoutes);
-
-      // Không cần mockDrivers nữa vì thông tin tài xế sẽ lấy trực tiếp từ xe
-      const dialogRef = this.dialog.open(RouteVehicleAssignmentDialogComponent, {
-        width: '1200px',
-        maxWidth: '95vw',
-        data: {
-          routes: realRoutes,
-          vehicles: vehicles,
-          drivers: [] // Không cần drivers nữa
-        }
-      });
-
-      dialogRef.afterClosed().subscribe(async result => {
-        if (result && result.routeAssignments) {
-          try {
-            // Export to Excel after vehicle assignment, dùng luôn routeGroups đã xử lý ở trên
-            const base = this.displayDate || this.startDate || new Date();
-            await this.excelExportService.exportOvertimeReportExcelWithVehicleAssignments(
-              result.routeAssignments,
-              base,
-              routeGroups
-            );
-
-            // Show success message
-            this.snackBar.open('File Excel đã được tạo thành công với thông tin phân công xe!', 'Đóng', {
-              duration: 3000,
-              horizontalPosition: 'right',
-              verticalPosition: 'top'
-            });
-          } catch (error) {
-            console.error('Error exporting overtime report Excel:', error);
-            this.snackBar.open('Có lỗi xảy ra khi tạo file Excel!', 'Đóng', {
-              duration: 5000,
-              horizontalPosition: 'right',
-              verticalPosition: 'top'
-            });
-          }
-        }
-      });
-
-    } catch (error) {
-      console.error('Error opening route vehicle assignment dialog for Excel:', error);
-      this.snackBar.open('Có lỗi xảy ra khi mở dialog phân công xe!', 'Đóng', {
-        duration: 5000,
-        horizontalPosition: 'right',
-        verticalPosition: 'top'
-      });
+    // Bỏ dòng rác không phải tên người (vd. "(2)") trước khi xếp xe.
+    const registrations = (await this.getSelectedDateRegistrations()).filter(reg => isPersonName(reg.hoTen));
+    if (registrations.length === 0) {
+      notify(`Không có dữ liệu đăng ký cho ngày ${this.getVietnamDateString(date)}!`);
+      return null;
     }
-  }
 
-  /**
-   * Open route vehicle assignment dialog for PDF export
-   */
-  async openRouteVehicleAssignmentDialog(): Promise<void> {
-    try {
-      // Get real data from today's registrations
-      const todayRegistrations = await this.getSelectedDateRegistrations();
-      
-      if (todayRegistrations.length === 0) {
-        this.snackBar.open('Không có dữ liệu đăng ký cho ngày hôm nay!', 'Đóng', {
-          duration: 3000,
-          horizontalPosition: 'right',
-          verticalPosition: 'top'
-        });
-        return;
-      }
-
-      // Load danh sách tuyến từ cache
-      const routeDetails = this.dataCacheService.getRouteDetails();
-      console.log('Dialog - Route details from cache:', routeDetails.length);
-      console.log('Dialog - Available routes:', [...new Set(routeDetails.map(detail => detail.maTuyenXe))]);
-
-      // Group registrations by route using the same logic as PDF generation
-      const routeGroups = await this.groupRegistrationsByRouteForDialog(todayRegistrations);
-      console.log('Dialog - Route groups after grouping:', routeGroups.map(rg => `${rg.routeName} (${rg.registrations?.length || 0} employees)`));
-      
-      // Tạo danh sách tuyến từ routeGroups (đã được xử lý logic phân chia)
-      const realRoutes = routeGroups
-        .map(routeGroup => ({
-          routeId: routeGroup.routeName,
-          routeName: routeGroup.routeName, // Sử dụng routeName từ routeGroup
-          routeCode: routeGroup.routeName,
-          employeeCount: routeGroup.registrations?.length || 0
-        }))
-        .filter(route => route.employeeCount > 0) // Bỏ qua tuyến không có nhân viên
-        .sort((a, b) => {
-          // Sắp xếp: HCM01, HCM02 trước, sau đó các tuyến BH
-          if (a.routeCode === 'HCM01') return -1;
-          if (b.routeCode === 'HCM01') return 1;
-          if (a.routeCode === 'HCM02') return -1;
-          if (b.routeCode === 'HCM02') return 1;
-          return a.routeCode.localeCompare(b.routeCode);
-        });
-      
-      // Load real vehicles from Firebase
-      const vehicles = await this.firestoreService.getAllXeDuaDon();
-
-      if (vehicles.length === 0) {
-        this.snackBar.open('Không có dữ liệu xe để phân công!', 'Đóng', {
-          duration: 3000,
-          horizontalPosition: 'right',
-          verticalPosition: 'top'
-        });
-        return;
-      }
-
-      console.log('Loaded vehicles from Firebase:', vehicles);
-      console.log('Real route groups:', realRoutes);
-
-      const routeGroupsSnapshot = routeGroups;
-
-      // Không cần mockDrivers nữa vì thông tin tài xế sẽ lấy trực tiếp từ xe
-      const dialogRef = this.dialog.open(RouteVehicleAssignmentDialogComponent, {
-        width: '1200px',
-        maxWidth: '95vw',
-        height: '90vh',
-        data: {
-          routes: realRoutes,
-          vehicles: vehicles,
-          drivers: [] // Không cần drivers nữa
-        }
-      });
-
-      dialogRef.afterClosed().subscribe(async result => {
-        if (result && result.routeAssignments) {
-          const variant = result.pdfVariant as string | undefined;
-          const base = this.displayDate || this.startDate || new Date();
-          if (variant === 'vehicleRouteOrder') {
-            try {
-              await this.phuTroiVehicleRoutePdfService.exportVehicleRouteOrderedPdf({
-                routeGroups: routeGroupsSnapshot.map(g => ({
-                  routeName: g.routeName,
-                  registrations: g.registrations || []
-                })),
-                assignments: result.routeAssignments,
-                selectedDate: base
-              });
-              this.snackBar.open('Đã xuất PDF sắp theo lộ trình xe (logic riêng).', 'Đóng', {
-                duration: 4000,
-                horizontalPosition: 'right',
-                verticalPosition: 'top'
-              });
-            } catch (e) {
-              console.error('Phu troi vehicle route PDF:', e);
-              this.snackBar.open('Lỗi khi xuất PDF theo lộ trình xe.', 'Đóng', {
-                duration: 5000,
-                horizontalPosition: 'right',
-                verticalPosition: 'top'
-              });
-            }
-          } else {
-            await this.exportOvertimeReportPDFWithVehicleAssignment(result);
-          }
-        }
-      });
-
-    } catch (error) {
-      console.error('Error opening route vehicle assignment dialog:', error);
-      this.snackBar.open('Có lỗi xảy ra khi mở dialog phân công xe!', 'Đóng', {
-        duration: 5000,
-        horizontalPosition: 'right',
-        verticalPosition: 'top'
-      });
+    const routeGroups = await this.groupRegistrationsByRouteForDialog(registrations);
+    const vehicles = await this.firestoreService.getAllXeDuaDon();
+    if (vehicles.length === 0) {
+      notify('Không có dữ liệu xe đưa đón!');
+      return null;
     }
+
+    return { date, routeGroups, assignments: buildDefaultVehicleAssignments(routeGroups, vehicles) };
   }
 
   /**
@@ -2795,32 +2622,6 @@ export class DangKyXeComponent implements OnInit {
     return nga3HangDauVariations.some(variation => 
       stationLower.includes(variation) || variation.includes(stationLower)
     );
-  }
-
-  /**
-   * Export overtime report PDF with vehicle assignment data
-   */
-  private async exportOvertimeReportPDFWithVehicleAssignment(result: any): Promise<void> {
-    try {
-      // Pass vehicle assignment data and selected date to PDF export service
-      const base = this.displayDate || this.startDate || new Date();
-      await this.pdfExportService.exportOvertimeReportPDFWithVehicleAssignments(result.routeAssignments, base);
-      
-      // Show success message
-      this.snackBar.open('File PDF đã được tạo thành công với thông tin phân công xe!', 'Đóng', {
-        duration: 3000,
-        horizontalPosition: 'right',
-        verticalPosition: 'top'
-      });
-
-    } catch (error) {
-      console.error('Error exporting overtime report PDF:', error);
-      this.snackBar.open('Có lỗi xảy ra khi tạo file PDF!', 'Đóng', {
-        duration: 5000,
-        horizontalPosition: 'right',
-        verticalPosition: 'top'
-      });
-    }
   }
 
   /**

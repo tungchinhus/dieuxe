@@ -29,11 +29,11 @@ export const PHU_TROI_STATIONS: readonly PhuTroiStation[] = [
 
   { name: 'Ngã 4 Thủ Đức', cls: 'THU_DUC' },
   { name: 'RMK', cls: 'NAM' },
+  { name: 'Ngã 3 Cát Lái', cls: 'NAM' },
   { name: 'Hàng Xanh (Gần Văn Thánh)', cls: 'NAM' },
   { name: 'Hàng Xanh', cls: 'NAM' },
   { name: 'Đinh Tiên Hoàng', cls: 'NAM' },
   { name: 'Hai Bà Trưng', cls: 'NAM' },
-  { name: 'Ngã 3 Cát Lái', cls: 'NAM' },
   // 16/11 (một xe HCM): Thủ Đức > Lý Tự Trọng > Bà Chiểu > Gò Vấp > Hòa Hảo — Hòa Hảo luôn đón cuối (tháng 5 cũng cuối xe nam).
   { name: 'Trường Lý Tự Trọng', cls: 'BAC' },
   { name: 'Bà Chiểu', cls: 'BAC' },
@@ -58,7 +58,9 @@ export const PHU_TROI_STATIONS: readonly PhuTroiStation[] = [
   { name: 'Cổng chào Tân Mai', cls: 'C' },
   { name: 'Ngã 4 Vincom', cls: 'C' },
 
+  { name: 'Cầu Hiệp Hòa', cls: 'D' },
   { name: 'Ngã 3 Hãng dầu', cls: 'D' },
+  { name: 'Hà Huy Giáp', cls: 'D' },
   { name: 'Chung cư Thanh Bình', cls: 'D' },
   { name: 'Ngã 3 Huỳnh Văn Lũy (đối diện Metro)', cls: 'D' },
   { name: 'Bưu điện Tỉnh', cls: 'D' },
@@ -102,6 +104,46 @@ export const PHU_TROI_FLOATING_ORDER: readonly string[] = [
   'Ngã 4 Vũng Tàu (Ajinomoto)',
   'Ngã 3 Long Bình Tân',
 ];
+
+/** Dư tối đa chừng này người (một taxi 7 chỗ) thì đi taxi, không thuê thêm xe. */
+export const PHU_TROI_MAX_TAXI_OVERFLOW = 6;
+
+/**
+ * Các tuyến lượt phụ trội theo "Lịch trình xe đưa rước", trạm liệt kê từ công ty (KCN Long Đức) đi ra.
+ * Dùng để biết trạm nào gần công ty (số trạm đi qua ít hơn) khi phải cho người đi taxi.
+ */
+export const PHU_TROI_ROUTES: Readonly<Record<string, readonly string[]>> = {
+  HCM01: [
+    'Ngã 3 Bến Gỗ', 'Ngã 3 Long Bình Tân', 'Ngã 4 Thủ Đức', 'RMK', 'Ngã 3 Cát Lái', 'Hàng Xanh (Gần Văn Thánh)',
+    'Đinh Tiên Hoàng', 'Hai Bà Trưng', 'BV Hòa Hảo',
+  ],
+  HCM02: [
+    'Ngã 3 Bến Gỗ', 'Ngã 3 Long Bình Tân', 'Ngã 4 Thủ Đức', 'RMK', 'Ngã 3 Cát Lái', 'Hàng Xanh (Gần Văn Thánh)',
+    'Bà Chiểu', 'Trường Lý Tự Trọng',
+  ],
+  HCM03: [
+    'Ngã 3 Bến Gỗ', 'Ngã 3 Long Bình Tân', 'Ngã 4 Thủ Đức', 'RMK', 'Ngã 3 Cát Lái', 'Hàng Xanh (Gần Văn Thánh)',
+    'Bà Chiểu', 'Chợ Gò Vấp', 'Hóc Môn',
+  ],
+  BH01: [
+    'Phước Tân (Cây xăng Toàn Dung)', 'Cổng 11 (Cây xăng Thành Thái Thịnh)', 'Công viên Tam Hiệp', 'BV Đồng Nai',
+    'Nhà trẻ Hoa Sen', 'BV Tâm Hồng Phước', 'Giáo xứ Lộc Lâm', 'Giáo xứ Đại Lộ',
+  ],
+  BH02: [
+    'Phước Tân (Cây xăng Toàn Dung)', 'Cổng 11 (Cây xăng Thành Thái Thịnh)', 'Công viên Tam Hiệp', 'BV Đồng Nai',
+    'Nhà trẻ Hoa Sen', 'BV 7B',
+  ],
+  BH03: [
+    'Phước Tân (Cây xăng Toàn Dung)', 'Ngã 3 Bến Gỗ', 'Ngã 3 Long Bình Tân', 'Ngã 4 Vũng Tàu (Ajinomoto)',
+    'Trường Tiểu học An Bình', 'Ngã 3 An Bình', 'UBND P.Bình Đa', 'Đầu đường Trần Quốc Toản', 'Cổng chào Tân Mai',
+    'Chùa Long Quang Tự', 'Ngã 4 Vincom', 'Bưu điện Tỉnh',
+  ],
+  BH04: [
+    'Phước Tân (Cây xăng Toàn Dung)', 'Ngã 3 Bến Gỗ', 'Ngã 3 Long Bình Tân', 'Ngã 4 Vũng Tàu (Ajinomoto)',
+    'Cầu Hiệp Hòa', 'Ngã 3 Hãng dầu', 'Hà Huy Giáp', 'Chung cư Thanh Bình', 'Ngã 3 Huỳnh Văn Lũy (đối diện Metro)',
+    'Bưu điện Tỉnh',
+  ],
+};
 
 /** Trạm không lên xe đưa đón (khớp phần đầu tên sau khi bỏ dấu, chữ thường): tự túc, làm xuyên đêm. */
 export const PHU_TROI_NON_SHUTTLE_STATIONS: readonly string[] = ['tự túc', 'ca qua đêm'];

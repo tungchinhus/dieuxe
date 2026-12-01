@@ -5,8 +5,9 @@ import { FirestoreService } from './firestore.service';
 import { StationRouteMappingService } from './station-route-mapping.service';
 import { DataCacheService } from './data-cache.service';
 import { PhuTroiVehicleRouteSortService } from './phu-troi-vehicle-route-sort.service';
-import { PhuTroiVehiclePackingService, taxiSeatsOf } from './phu-troi-vehicle-packing.service';
-import { isPersonName, normalizePhone, parseEndTime, parseTime } from './excel-import-sanitize';
+import { PhuTroiVehiclePackingService } from './phu-troi-vehicle-packing.service';
+import { buildOvertimeXlsx } from './phu-troi-excel-layout';
+import { buildOvertimeBlocks, formatOvertimeDate } from './phu-troi-overtime-blocks';
 
 export interface Registration {
   maNhanVien: string;
@@ -101,21 +102,21 @@ export class ExcelExportService {
         return;
       }
 
-      // 3) Tạo Excel workbook với ONE sheet.
-      // Chuẩn hóa theo PDF: ưu tiên gom theo XE (biển số), không còn tách cứng theo route.
-      const workbook = XLSX.utils.book_new();
-      const worksheet = await this.createSingleSheetWithVehicleRouteOrder(
-        routeGroups,
-        vehicleAssignments,
-        selectedDate || new Date()
+      // 3) Tạo file một sheet, trình bày giống mẫu PDF
+      const content = buildOvertimeXlsx(
+        'Danh Sach Phu Troi',
+        formatOvertimeDate(selectedDate || new Date()),
+        buildOvertimeBlocks(
+          routeGroups,
+          vehicleAssignments,
+          this.phuTroiVehiclePackingService,
+          this.phuTroiVehicleRouteSortService
+        )
       );
-
-      // Thêm worksheet vào workbook
-      XLSX.utils.book_append_sheet(workbook, worksheet, 'Danh Sach Phu Troi');
 
       // 4) Xuất file Excel
       const fileName = `Phieu_Bao_Lam_Them_Gio_${new Date().toISOString().split('T')[0]}.xlsx`;
-      XLSX.writeFile(workbook, fileName);
+      this.downloadFile(content, fileName);
 
     } catch (error) {
       console.error('Error exporting Excel:', error);
@@ -175,38 +176,32 @@ export class ExcelExportService {
    * Gom nhóm theo tuyến với thông tin xe được phân công
    */
   private async groupRegistrationsByRouteWithVehicleAssignments(registrations: Registration[], vehicleAssignments: RouteVehicleAssignment[]): Promise<RouteInfo[]> {
-    // Load station-route mapping from database
-    await this.stationRouteMappingService.loadStationRouteMapping();
-    
+    // Ensure data cache is loaded (includes station-route mapping)
+    if (!this.dataCacheService.isDataLoaded()) {
+      await this.dataCacheService.loadAllData();
+    }
+
     const routeMap = new Map<string, RouteInfo>();
 
     for (const registration of registrations) {
-      let finalRouteName = 'Chưa phân tuyến';
-      
-      // Áp dụng logic ưu tiên gom HCM routes TRƯỚC khi check database
-      // Điều này đảm bảo các trạm ưu tiên như "Hàng Xanh (Gần Văn Thánh)" được gán đúng vào HCM01
-      if (registration.tramXe && registration.tramXe.trim() !== '') {
-        // Kiểm tra trạm ưu tiên HCM01 trước (bao gồm Hàng Xanh)
-        if (this.isHCM01PriorityStation(registration.tramXe)) {
-          finalRouteName = 'HCM01';
-          console.log(`Excel Export - Station "${registration.tramXe}" is HCM01 priority, assigned to HCM01`);
-        } else if (this.isHCM02PriorityStation(registration.tramXe)) {
-          finalRouteName = 'HCM02';
-          console.log(`Excel Export - Station "${registration.tramXe}" is HCM02 priority, assigned to HCM02`);
+      let finalRouteName: string;
+
+      if (registration.tramXe && registration.tramXe.toLowerCase().includes('tự túc')) {
+        finalRouteName = 'TỰ TÚC';
+      } else {
+        // PRIMARY: tra cứu tuyến theo trạm từ database chiTietTuyenDuong
+        const mappedRoute = registration.tramXe?.trim()
+          ? this.dataCacheService.getRouteForStation(registration.tramXe)
+          : null;
+        if (mappedRoute) {
+          finalRouteName = mappedRoute;
+        } else if (registration.maTuyenXe && registration.maTuyenXe.trim() !== '') {
+          // Fallback: dùng maTuyenXe nếu không tìm thấy trạm trong database
+          finalRouteName = registration.maTuyenXe.trim();
         } else {
-          // Nếu không phải trạm ưu tiên, mới check database
-          const mappedRoute = this.stationRouteMappingService.getRouteForStation(registration.tramXe);
-          if (mappedRoute) {
-            finalRouteName = mappedRoute;
-            console.log(`Excel Export - Mapped employee ${registration.hoTen} from station "${registration.tramXe}" to route "${mappedRoute}" from database`);
-          } else {
-            console.warn(`Excel Export - No route mapping found for station "${registration.tramXe}"`);
-          }
+          finalRouteName = 'Chưa phân tuyến';
         }
       }
-      
-      // Áp dụng logic ưu tiên gom HCM routes và xử lý "tự túc" (cho các trường hợp đặc biệt)
-      finalRouteName = this.applyHCMGroupingPriority(finalRouteName, registration.tramXe);
       
       if (!routeMap.has(finalRouteName)) {
         // Tìm thông tin xe được phân công cho tuyến này
@@ -281,11 +276,9 @@ export class ExcelExportService {
       return a.routeName.localeCompare(b.routeName);
     });
 
-    // Áp dụng logic overflow HCM để đảm bảo tính nhất quán với PDF export
-    const processedRoutes = await this.applyHCMOverflowLogicForExcel(routes);
-
-    // Áp dụng logic phân chia tương tự cho các tuyến Biên Hòa (like PDF)
-    const finalRoutes = await this.applyBHDistributionLogic(processedRoutes);
+    // Rebalance Ngã 4 Thủ Đức between HCM01 and HCM02 based on vehicle capacity
+    const routesAfterHCM = await this.rebalanceHCMNga4(routes, vehicleAssignments);
+    const finalRoutes = await this.applyBHDistributionLogic(routesAfterHCM);
 
     return finalRoutes;
   }
@@ -820,125 +813,14 @@ export class ExcelExportService {
       .toUpperCase();
   }
 
-  private formatExportDate(selectedDate: Date): string {
-    return `Ngày ${selectedDate.getDate()}/${selectedDate.getMonth() + 1}/${selectedDate.getFullYear()}`;
-  }
-
-  /**
-   * Chuẩn hóa theo file PDF mẫu:
-   * - Mặc định mỗi TUYẾN một khối: cùng trạm đứng liền nhau theo thứ tự đón, không xét sức chứa xe
-   * - (Khi packIntoVehicles = true: mỗi XE một khối, cùng trạm đi chung xe theo sức chứa, hết xe thì taxi; tự túc liệt kê riêng ở cuối)
-   * - STT reset theo từng xe
-   * - Cuối mỗi khối có dòng TUYẾN|Tài xế|SĐT|Xe (không liệt kê danh sách trạm)
-   */
-  private async createSingleSheetWithVehicleRouteOrder(
-    routeGroups: RouteInfo[],
-    vehicleAssignments: RouteVehicleAssignment[],
-    selectedDate: Date
-  ): Promise<XLSX.WorkSheet> {
-    const data: any[][] = [];
-
-    data.push(['PHIẾU BÁO LÀM THÊM GIỜ']);
-    data.push([this.formatExportDate(selectedDate)]);
-    data.push(['STT', 'Họ và tên', 'Trạm xe', 'Điện thoại', '', 'Từ...', 'Đến...']);
-
-    const routeOrder = ['HCM01', 'HCM02', 'BH01', 'BH02', 'BH03', 'TỰ TÚC'];
-    // Bỏ dòng rác không phải tên người (vd. "(2)"); dữ liệu cũ có thể còn lẫn trong tuyến "Chưa phân tuyến".
-    const cleanRoutes = routeGroups.map(route => ({
-      ...route,
-      registrations: (route.registrations || []).filter(reg => isPersonName(reg.hoTen))
-    }));
-    const sortedRoutes = [...cleanRoutes]
-      .filter(route => route.registrations?.length)
-      .sort((a, b) => {
-        const ai = routeOrder.indexOf(a.routeName);
-        const bi = routeOrder.indexOf(b.routeName);
-        if (ai !== -1 && bi !== -1) return ai - bi;
-        if (ai !== -1) return -1;
-        if (bi !== -1) return 1;
-        return a.routeName.localeCompare(b.routeName, 'vi');
-      });
-
-    // Mỗi khối = một xe: danh sách nhân viên (STT reset), dòng TUYẾN|Tài xế|SĐT|Xe, dòng trống.
-    const writeBlock = (regs: Registration[], headerLine: string): void => {
-      let stt = 1;
-      for (const reg of regs) {
-        data.push([
-          stt++,
-          String(reg.hoTen || '').trim(),
-          String(reg.tramXe || '').trim(),
-          // Dữ liệu cũ có thể lệch cột: SĐT là tên trạm, giờ là "42:00" → để trống / dùng giờ mặc định.
-          normalizePhone(reg.dienThoai),
-          '',
-          parseTime(reg.thoiGianBatDau) || '15:45',
-          parseEndTime(reg.thoiGianKetThuc) || '19:00'
-        ]);
-      }
-      data.push([headerLine, '', '', '', '', '', '']);
-      data.push(['', '', '', '', '', '', '']);
-    };
-
-    const headerOf = (route: RouteInfo): string => {
-      const assignment = vehicleAssignments.find(v => v.routeCode === route.routeName);
-      const driverName = assignment?.assignedDriver?.driverName || route.driverInfo?.name || '';
-      const driverPhone = assignment?.assignedDriver?.phoneNumber || route.driverInfo?.phone || '';
-      let vehicleNumber =
-        assignment?.assignedVehicle?.licensePlate || route.driverInfo?.vehicleNumber || '';
-      // Tuyến đi taxi: dưới 4 người taxi 4 chỗ, 4 đến 6 người taxi 7 chỗ.
-      if (/^TAXI\s*-/i.test(vehicleNumber)) {
-        const seats = taxiSeatsOf(route.registrations?.length || 0);
-        vehicleNumber = vehicleNumber.replace(/^TAXI\s*-/i, `TAXI ${seats} chỗ -`);
-      }
-      return `TUYẾN: ${route.routeName} | Tài xế: ${driverName} | SĐT: ${driverPhone} | Xe: ${vehicleNumber}`;
-    };
-
-    // Mặc định: mỗi tuyến một khối, cùng tuyến cùng trạm đứng liền nhau, KHÔNG xét số ghế/không chia xe — để người xếp xe
-    // chép sang file Excel của mình rồi tự chia. Đặt true để xếp thẳng vào từng xe (xem phu-troi-vehicle-packing.service.ts).
-    const packIntoVehicles = false;
-    const loads = packIntoVehicles
-      ? this.phuTroiVehiclePackingService.planFromAssignments(sortedRoutes, vehicleAssignments)
-      : [];
-    if (loads.length > 0) {
-      for (const load of loads) {
-        writeBlock(
-          load.registrations,
-          load.isTaxi
-            ? `TUYẾN: TAXI | Xe: ${load.plateDisplay}`
-            : `TUYẾN: ${load.routeLabel} | Tài xế: ${load.driverName} | SĐT: ${load.driverPhone} | Xe: ${load.plateDisplay}`
-        );
-      }
-      // Người đi tự túc (kể cả "Ca qua đêm" nằm ở tuyến khác) không lên xe nhưng vẫn liệt kê riêng ở cuối.
-      const selfRoute = sortedRoutes.find(r => r.routeName === 'TỰ TÚC');
-      const selfRegs = [
-        ...(selfRoute?.registrations || []),
-        ...sortedRoutes
-          .filter(r => r.routeName !== 'TỰ TÚC')
-          .flatMap(r => r.registrations || [])
-          .filter(reg => this.phuTroiVehiclePackingService.isSelfCommute(reg))
-      ];
-      if (selfRegs.length) {
-        const selfHeader = selfRoute ? headerOf(selfRoute) : 'TUYẾN: TỰ TÚC';
-        writeBlock(this.phuTroiVehicleRouteSortService.sortRegistrations(selfRegs), selfHeader);
-      }
-    } else {
-      // Mỗi tuyến một khối, sắp theo thứ tự trạm.
-      for (const route of sortedRoutes) {
-        const sortedRegs = this.phuTroiVehicleRouteSortService.sortRegistrations(route.registrations || []);
-        if (sortedRegs.length) writeBlock(sortedRegs, headerOf(route));
-      }
-    }
-
-    const worksheet = XLSX.utils.aoa_to_sheet(data);
-    worksheet['!cols'] = [
-      { wch: 5 },
-      { wch: 25 },
-      { wch: 30 },
-      { wch: 15 },
-      { wch: 8 },
-      { wch: 10 },
-      { wch: 10 }
-    ];
-    return worksheet;
+  private downloadFile(content: Uint8Array, fileName: string): void {
+    const blob = new Blob([content as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    link.click();
+    URL.revokeObjectURL(url);
   }
 
   /**
@@ -1247,9 +1129,63 @@ export class ExcelExportService {
   }
 
   /**
-   * Apply BH distribution logic
+   * Apply BH distribution logic - trust database routing, just sort within routes
    */
   private async applyBHDistributionLogic(routes: RouteInfo[]): Promise<RouteInfo[]> {
-    return routes; // Stub - returns routes as-is for now
+    return routes;
+  }
+
+  private isNga4ThuDucStation(station: string | undefined): boolean {
+    if (!station) return false;
+    const s = station.toLowerCase().trim();
+    return s.includes('ngã 4 thủ đức') || s.includes('nga 4 thu duc');
+  }
+
+  /**
+   * Rebalance Ngã 4 Thủ Đức employees between HCM01 and HCM02.
+   * Database may map Ngã 4 to one route; this splits them by vehicle capacity.
+   * Alphabetically-last employees go to HCM01 (smaller portion).
+   */
+  private async rebalanceHCMNga4(routes: RouteInfo[], vehicleAssignments: RouteVehicleAssignment[]): Promise<RouteInfo[]> {
+    const hcm01Route = routes.find(r => r.routeName === 'HCM01');
+    const hcm02Route = routes.find(r => r.routeName === 'HCM02');
+
+    if (!hcm01Route || !hcm02Route) return routes;
+
+    const hcm01All = hcm01Route.registrations || [];
+    const hcm02All = hcm02Route.registrations || [];
+
+    // Pool all Ngã 4 from both HCM routes, keep exclusive employees separate
+    const hcm01Exclusive = hcm01All.filter(emp => !this.isNga4ThuDucStation(emp.tramXe));
+    const hcm02Exclusive = hcm02All.filter(emp => !this.isNga4ThuDucStation(emp.tramXe));
+    const allNga4 = [
+      ...hcm01All.filter(emp => this.isNga4ThuDucStation(emp.tramXe)),
+      ...hcm02All.filter(emp => this.isNga4ThuDucStation(emp.tramXe))
+    ];
+
+    if (allNga4.length === 0) return routes;
+
+    // Sort Ngã 4 alphabetically by name (Vietnamese)
+    const sortedNga4 = [...allNga4].sort((a, b) => a.hoTen.localeCompare(b.hoTen, 'vi'));
+
+    // Equal distribution: split total HCM employees evenly, max 15 per route (16-seat vehicle)
+    const totalHCM = hcm01Exclusive.length + hcm02Exclusive.length + sortedNga4.length;
+    const hcm01Target = Math.floor(totalHCM / 2);
+    let nga4ToHCM01Count = Math.max(0, Math.min(hcm01Target - hcm01Exclusive.length, sortedNga4.length));
+    // Respect 15-employee max per HCM route
+    nga4ToHCM01Count = Math.min(nga4ToHCM01Count, Math.max(0, 15 - hcm01Exclusive.length));
+
+    // Alphabetically-last employees go to HCM01
+    const nga4ForHCM01 = nga4ToHCM01Count > 0 ? sortedNga4.slice(-nga4ToHCM01Count) : [];
+    const nga4ForHCM02 = sortedNga4.slice(0, sortedNga4.length - nga4ToHCM01Count);
+
+    const newHCM01 = await this.sortEmployeesByStationOrder([...hcm01Exclusive, ...nga4ForHCM01]);
+    const newHCM02 = await this.sortEmployeesByStationOrder([...hcm02Exclusive, ...nga4ForHCM02]);
+
+    return routes.map(r => {
+      if (r.routeName === 'HCM01') return { ...r, registrations: newHCM01 };
+      if (r.routeName === 'HCM02') return { ...r, registrations: newHCM02 };
+      return r;
+    });
   }
 }
