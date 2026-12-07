@@ -240,6 +240,9 @@ export class PhuTroiVehiclePackingService {
         if (capacity < riders.length - PHU_TROI_MAX_TAXI_OVERFLOW) return;
         // Một xe lớn (dự bị hay đã gán tuyến) không thay hai xe của hai hướng (30/11: 24 người đi 2 xe 16 chỗ).
         if (size === 1 && (subset[0].reserve || subset[0].capacity > DEFAULT_CAPACITY) && directions.size > 1) return;
+        // Một xe chở nhiều hướng chỉ khi chở hết mọi người; không gom nhiều hướng rồi cho người dư đi taxi
+        // (07/12: 18 người, 3 hướng → 2 xe 16 chỗ, không phải 1 xe + taxi 3 người).
+        if (size === 1 && directions.size > 1 && capacity < riders.length) return;
         const covered = [...directions].filter(d => subset.some(v => v.routes?.some(code => code.startsWith(d!)))).length;
         const fits = capacity >= riders.length;
         const score = [
@@ -366,7 +369,13 @@ export class PhuTroiVehiclePackingService {
       // Xe khác cỡ: hướng đông hơn lấy xe lớn hơn.
       if (caps[0] !== caps[1]) hcm = (demand[0] >= bhDemand) === (caps[0] > caps[1]) ? 0 : 1;
       const bh = 1 - hcm;
-      zoneVehicles.splice(0, 4, [hcm], [bh], [bh], [bh]);
+      // Hướng An Bình – Huỳnh Văn Lũy (cụm C, D) đi chung xe HCM (cùng trạm linh động) nếu xe HCM chở hết,
+      // để xe Biên Hòa chỉ chạy hướng BV Đồng Nai – Đại Lộ (07/12: B 4 người riêng một xe, HCM + linh động + C/D 14).
+      // Không vừa thì C, D đi xe Biên Hòa như cũ (30/11: HCM + linh động 14, thêm C/D 3 sẽ quá 15).
+      const cdDemand = demand[2] + demand[3];
+      const cdWithHcm = demand[1] > 0 && cdDemand > 0 && demand[0] + size(by('LINH_DONG')) + cdDemand <= caps[hcm];
+      const cd = cdWithHcm ? hcm : bh;
+      zoneVehicles.splice(0, 4, [hcm], [bh], [cd], [cd]);
     } else if (endV < 0) {
       // Không phân được (vd. nhiều xe thật hơn số cụm có người): dồn vào xe đầu, phần quá tải tự chuyển / đi taxi.
       for (let z = 0; z < 4; z++) zoneVehicles[z] = [0];

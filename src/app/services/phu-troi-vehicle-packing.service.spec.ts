@@ -216,6 +216,21 @@ describe('Xếp xe phụ trội (phu-troi-vehicle-packing)', () => {
     expect(loads.map(l => [l.plateDisplay, l.registrations.length])).toEqual([['HCM01', 15], ['BH02', 15], ['XE29', 28]]);
   });
 
+  it('07/12: 18 người 3 hướng đi 2 xe, hướng An Bình – Huỳnh Văn Lũy đi chung xe HCM, xe Biên Hòa riêng', () => {
+    const loads = packing.planForFleet(
+      people(
+        [PHUOC_TAN, 4], [LONG_BINH_TAN, 1], [VUNG_TAU, 2], ['Ngã 3 An Bình', 1], ['Trường Tiểu học An Bình', 1], [HVL, 1],
+        ['Ngã 4 Thủ Đức', 1], ['RMK', 1], ['Chợ Gò Vấp', 2],
+        ['BV Đồng Nai', 1], ['Nhà trẻ Hoa Sen', 1], ['BV Tâm Hồng Phước', 1], ['Giáo xứ Đại Lộ', 1]
+      ),
+      fleet('HCM01', 'BH01', 'BH02')
+    );
+
+    expect(taxisOf(loads).length).toBe(0);
+    expect(loads.map(l => l.registrations.length)).toEqual([14, 4]);
+    expect(summary(loads[1])).toEqual({ 'BV Đồng Nai': 1, 'Nhà trẻ Hoa Sen': 1, 'BV Tâm Hồng Phước': 1, 'Giáo xứ Đại Lộ': 1 });
+  });
+
   it('một xe 29 chỗ đã gán tuyến cũng không thay cho hai xe của hai hướng (30/11)', () => {
     const xe29: PackingFleetVehicle = { plate: 'XE29', routes: ['BH03'], capacity: 28 };
     const loads = packing.planForFleet(day3011(), [...fleet('HCM01', 'BH01'), xe29]);

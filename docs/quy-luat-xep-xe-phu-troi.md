@@ -9,7 +9,7 @@ Tài liệu cộng dồn: mỗi ngày có phiếu đúng mới thì đối chi�
 | # | Quy luật | Nguồn |
 |---|---|---|
 | 1 | Người tự túc, ca qua đêm không lên xe đưa đón. | các phiếu cũ |
-| 2 | Tổng số người vừa một xe 16 chỗ (15 khách) thì gom một chuyến, kể cả khác hướng. | xác nhận 30/11 |
+| 2 | Tổng số người vừa một xe 16 chỗ (15 khách) thì gom một chuyến, kể cả khác hướng. Một xe chở nhiều hướng chỉ khi chở hết, không gom rồi cho người dư đi taxi. | xác nhận 30/11, 07/12 |
 | 3 | Dùng ít xe nhất. Dư tối đa 6 người thì đi taxi, từ 7 người thì thêm xe. | xác nhận 30/11 |
 | 4 | Xe 29 chỗ (28 khách) được lấy khi nhờ nó bớt được xe. | 01/12 |
 | 5 | Xe 45 chỗ không tự lấy, kể cả gán cho tuyến; hết xe 16/29 chỗ thì in xe tạm "chưa gán xe". | 01/12, đối chiếu 07/12 |
@@ -20,7 +20,7 @@ Tài liệu cộng dồn: mỗi ngày có phiếu đúng mới thì đối chi�
 
 | # | Quy luật | Nguồn |
 |---|---|---|
-| 7 | Ngày 2 xe: một xe đi HCM, một xe đi Biên Hòa. | 30/11 |
+| 7 | Ngày 2 xe: một xe đi HCM (kèm trạm linh động), một xe đi Biên Hòa. Hướng An Bình – Huỳnh Văn Lũy (cụm C, D) đi chung xe HCM nếu xe HCM chở hết, khi đó xe Biên Hòa chỉ chạy hướng BV Đồng Nai – Đại Lộ. | 30/11, 07/12 |
 | 8 | Trạm dùng chung (Phước Tân, Bến Gỗ, Long Bình Tân, Vũng Tàu) lấp ghế còn trống, nên trạm này có thể đi xe HCM. | 30/11, 01/12 |
 | 9 | Đông người thì chia theo cụm trạm: HCM, Cổng 11 → Đại Lộ, An Bình → Vincom, Hãng dầu → Bưu điện Tỉnh. Hai cụm ít người đi chung một xe. | các phiếu cũ, 01/12 |
 | 9b | Các cụm được chia cho xe theo thứ tự HCM → B → C → D, xe nhỏ trước, xe lớn sau: xe 29 chỗ về cụm C + D. | 01/12 |
@@ -42,6 +42,7 @@ Tài liệu cộng dồn: mỗi ngày có phiếu đúng mới thì đối chi�
 Cần phiếu thực tế để xác nhận hoặc sửa:
 
 - 01/12 dùng xe 29 chỗ (3 xe) cho 58 người, còn 02–04/12 dùng 4 xe 16 chỗ cho 57 người. Đối chiếu đang coi xe có trên phiếu là xe có sẵn hôm đó; cần người dùng xác nhận 02–04/12 xe 29 chỗ có rảnh không.
+- [CHỜ DUYỆT] 07/12 xe HCM đón RMK trước Thủ Đức (sau khi đón An Bình, Huỳnh Văn Lũy); các ngày khác Thủ Đức trước RMK. Code đang giữ Thủ Đức trước.
 - Khi số xe bằng nhau (ví dụ 36 người), chọn hai xe 16 chỗ và taxi thay vì đổi sang xe 29 chỗ.
 - Khi nào dùng xe 45 chỗ.
 - Xe quen cho HCM02, HCM03, BH02 trở đi.
@@ -87,6 +88,16 @@ Lỗi đã sửa ngày 07/12 (đối chiếu tự động lần đầu, 0/5 → 
 - Một xe 29 chỗ đã gán tuyến chở cả hai hướng ngày 30/11.
 - Xe 29 chỗ gán cho tuyến BH01 thì cụm B lên xe 29 chỗ thay vì cụm C + D.
 - Trạm linh động ngày 4 xe 16 chỗ đi sai xe (quy luật 9c–9e).
+
+### 07/12/2026: 18 người, 2 xe 16 chỗ
+
+| Xe | Số người | Trạm theo thứ tự đón (số người) |
+|---|---|---|
+| Biên Hòa | 4 | BV Đồng Nai 1, Hoa Sen 1, Tâm Hồng Phước 1, Đại Lộ 1 |
+| HCM | 14 | Phước Tân 4, Long Bình Tân 1, Vũng Tàu 2, Ngã 3 An Bình 1, TH An Bình 1, Huỳnh Văn Lũy 1, RMK 1, Thủ Đức 1, Gò Vấp 2 |
+
+Ghi chú của người xếp xe (07/12): cùng hướng mới gom một xe; hôm nay có 3 hướng: BV Đồng Nai – Đại Lộ; Ngã 3 An Bình – Huỳnh Văn Lũy; HCM (Vũng Tàu, RMK, Thủ Đức). Gom hay không tùy số người từng hướng.
+Code xuất trước khi sửa: 1 xe 15 người gom cả 3 hướng + taxi 3 người Phước Tân.
 
 ## 4. Đối chiếu tự động hằng ngày
 
