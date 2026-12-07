@@ -13,6 +13,8 @@ const PREFERRED_PLATES: Readonly<Record<string, string>> = {
 };
 /** Chỉ xe 29 chỗ (28 khách) được tự lấy làm xe dự bị; 45 chỗ không (01/12: 3 xe có 29 chỗ, không gộp lên xe 45). */
 const MAX_RESERVE_CAPACITY = 28;
+/** Xe 7 chỗ chở 6 khách. */
+const SMALL_CAPACITY = 6;
 /** Xe lớn dự bị được chọn trước khi có nhiều xe cùng cỡ (12/11, 01/12). */
 const PREFERRED_LARGE_PLATE = '51B32914';
 
@@ -91,9 +93,20 @@ export function buildDefaultVehicleAssignments(
     const vehicle = chosen[index];
     return vehicle ? [toAssignment(vehicle, route.routeName, route.registrations!.length)] : [];
   });
+  // Xe 7 chỗ của công ty (không phải taxi) làm xe dự bị nhỏ: hướng ít người (≤ 6) đi xe này thay vì thêm một xe 16 chỗ
+  // (07/12: 4 người hướng BV Đồng Nai – Đại Lộ đi xe 7 chỗ). Không gán cho tuyến nào.
+  const seenSmall = new Set<string>();
+  const smallReserve = vehicles
+    .map(vehicle => ({ vehicle, plate: normalizePlate(vehicle.BienSoXe), capacity: passengerCapacityOf(vehicle.LoaiXe, vehicle.BienSoXe) }))
+    .filter(({ vehicle, plate, capacity }) => {
+      if (!plate || !vehicle.LoaiXe || /taxi/i.test(vehicle.LoaiXe) || capacity !== SMALL_CAPACITY || seenSmall.has(plate)) return false;
+      seenSmall.add(plate);
+      return true;
+    })
+    .map(v => toAssignment(v, '', 0));
   const reserve = available
     .filter(v => v.capacity > MIN_SHUTTLE_CAPACITY && v.capacity <= MAX_RESERVE_CAPACITY && !taken.has(v.plate))
     .sort((a, b) => Number(b.plate === PREFERRED_LARGE_PLATE) - Number(a.plate === PREFERRED_LARGE_PLATE))
     .map(v => toAssignment(v, '', 0));
-  return [...assigned, ...reserve];
+  return [...assigned, ...reserve, ...smallReserve];
 }

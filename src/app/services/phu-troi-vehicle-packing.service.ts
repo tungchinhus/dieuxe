@@ -181,7 +181,9 @@ export class PhuTroiVehiclePackingService {
     const riders = registrations.filter(r => !this.isSelfCommute(r));
     // Xe nhỏ trước, xe lớn sau (giữ thứ tự tuyến giữa các xe cùng cỡ): các cụm được chia cho các xe liền nhau theo thứ tự
     // HCM → B → C → D, nên xe lớn về cụm C/D như phiếu 01/12 (B đi xe 16 chỗ, C + D đi xe 29 chỗ), bất kể tuyến nào được gán xe lớn.
-    const used = this.chooseVehicles(riders, vehicles).slice().sort((a, b) => a.capacity - b.capacity);
+    // Xe nhỏ dưới 16 chỗ (xe 7 chỗ) xếp cuối, để nhận cụm cuối (ít người) chứ không nhận cụm HCM.
+    const order = (v: PackingFleetVehicle) => (v.capacity < DEFAULT_CAPACITY ? 1000 + v.capacity : v.capacity);
+    const used = this.chooseVehicles(riders, vehicles).slice().sort((a, b) => order(a) - order(b));
     const { boarding, taxiRiders } = this.splitForTaxi(riders, used.reduce((n, v) => n + v.capacity, 0));
     const loads = this.assignByFleet(boarding, used);
     const usedCodes = new Set(used.flatMap(v => v.routes || []));
@@ -251,12 +253,14 @@ export class PhuTroiVehiclePackingService {
         if (size === 1 && hasZoneB && hasHcm) return;
         const covered = [...directions].filter(d => subset.some(v => v.routes?.some(code => code.startsWith(d!)))).length;
         const fits = capacity >= riders.length;
+        // Cùng số xe: xe thật trước xe tạm, chở hết trước, tổng sức chứa vừa nhất (07/12: 4 người Biên Hòa đi xe 7 chỗ
+        // thay vì xe 16 chỗ thứ hai), rồi đủ hướng theo mã tuyến, rồi ít xe dự bị.
         const score = [
           subset.filter(v => v.optional).length,
-          subset.filter(v => v.reserve).length,
-          -covered,
           fits ? 0 : 1,
           fits ? capacity : -capacity,
+          -covered,
+          subset.filter(v => v.reserve).length,
         ];
         const diff = best ? score.map((x, i) => x - best!.score[i]).find(d => d !== 0) ?? 0 : -1;
         if (diff < 0) best = { score, subset: [...subset] };
@@ -371,16 +375,25 @@ export class PhuTroiVehiclePackingService {
     const twoWay = nVeh === 2 && demand[0] > 0 && bhDemand > 0;
     if (twoWay) {
       const serves = (v: number, direction: string) => !!vehicles[v].routes?.some(code => code.startsWith(direction));
-      let hcm = (serves(1, 'HCM') && !serves(0, 'HCM')) || (serves(0, 'BH') && !serves(1, 'BH')) ? 1 : 0;
-      // Xe khác cỡ: hướng đông hơn lấy xe lớn hơn.
-      if (caps[0] !== caps[1]) hcm = (demand[0] >= bhDemand) === (caps[0] > caps[1]) ? 0 : 1;
-      const bh = 1 - hcm;
-      // Hướng An Bình – Huỳnh Văn Lũy (cụm C, D) đi chung xe HCM (cùng trạm linh động) nếu xe HCM chở hết,
-      // để xe Biên Hòa chỉ chạy hướng BV Đồng Nai – Đại Lộ (07/12: B 4 người riêng một xe, HCM + linh động + C/D 14).
-      // Không vừa thì C, D đi xe Biên Hòa như cũ (30/11: HCM + linh động 14, thêm C/D 3 sẽ quá 15).
+      const byRoute = (serves(1, 'HCM') && !serves(0, 'HCM')) || (serves(0, 'BH') && !serves(1, 'BH')) ? 1 : 0;
+      // Hướng An Bình – Huỳnh Văn Lũy (cụm C, D) đi chung xe HCM (cùng trạm linh động) nếu xe HCM chở hết, để xe Biên
+      // Hòa chỉ chạy hướng BV Đồng Nai – Đại Lộ (07/12: B 4 người đi xe 7 chỗ, HCM + linh động + C/D 14 đi xe 16 chỗ).
+      // Không vừa thì C, D đi xe Biên Hòa (30/11: HCM + linh động 14, thêm C/D 3 sẽ quá 15).
+      // Thử cả hai cách chọn xe HCM (xe khác cỡ) và hai chỗ cho C/D: ít người dư nhất, rồi C/D theo xe HCM, rồi theo tuyến.
+      const floaters = size(by('LINH_DONG'));
       const cdDemand = demand[2] + demand[3];
-      const cdWithHcm = demand[1] > 0 && cdDemand > 0 && demand[0] + size(by('LINH_DONG')) + cdDemand <= caps[hcm];
-      const cd = cdWithHcm ? hcm : bh;
+      const options: { hcm: number; cdWithHcm: boolean; over: number }[] = [];
+      for (const hcm of caps[0] === caps[1] ? [byRoute] : [byRoute, 1 - byRoute]) {
+        for (const cdWithHcm of demand[1] > 0 && cdDemand > 0 ? [true, false] : [false]) {
+          const hcmLoad = demand[0] + floaters + (cdWithHcm ? cdDemand : 0);
+          const bhLoad = demand[1] + (cdWithHcm ? 0 : cdDemand);
+          options.push({ hcm, cdWithHcm, over: Math.max(0, hcmLoad - caps[hcm]) + Math.max(0, bhLoad - caps[1 - hcm]) });
+        }
+      }
+      const pick = options.reduce((a, b) => (b.over < a.over ? b : a));
+      const hcm = pick.hcm;
+      const bh = 1 - hcm;
+      const cd = pick.cdWithHcm ? hcm : bh;
       zoneVehicles.splice(0, 4, [hcm], [bh], [cd], [cd]);
     } else if (endV < 0) {
       // Không phân được (vd. nhiều xe thật hơn số cụm có người): dồn vào xe đầu, phần quá tải tự chuyển / đi taxi.

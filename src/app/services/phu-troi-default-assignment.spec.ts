@@ -47,6 +47,22 @@ describe('Gán xe tự động khi xuất phiếu phụ trội', () => {
     ]);
   });
 
+  it('xe 7 chỗ của công ty thành xe dự bị nhỏ, taxi thì không (07/12)', () => {
+    const result = buildDefaultVehicleAssignments(
+      [route('HCM01'), route('BH01')],
+      [
+        vehicle('1', 'Xe 16 chỗ', '60B06121'),
+        vehicle('2', 'Xe 7 chỗ', '60A34373'),
+        vehicle('3', 'Xe taxi 7 chỗ', '60A00001'),
+      ]
+    );
+
+    expect(result.map(a => [a.routeCode, a.assignedVehicle.licensePlate])).toEqual([
+      ['BH01', '16C - 60B06121'],
+      ['', '7C - 60A34373'],
+    ]);
+  });
+
   it('sức chứa lấy theo loại xe, không bị số trong biển số làm sai', () => {
     expect(passengerCapacityOf('Xe 16 chỗ', '51B 32914')).toBe(15);
     expect(passengerCapacityOf('Xe 7 chỗ', '60A 45678')).toBe(6);

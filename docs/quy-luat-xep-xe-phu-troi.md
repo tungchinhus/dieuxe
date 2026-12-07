@@ -14,6 +14,7 @@ Tài liệu cộng dồn: mỗi ngày có phiếu đúng mới thì đối chi�
 | 4 | Xe 29 chỗ (28 khách) được lấy khi nhờ nó bớt được xe. | 01/12 |
 | 5 | Xe 45 chỗ không tự lấy, kể cả gán cho tuyến; hết xe 16/29 chỗ thì in xe tạm "chưa gán xe". | 01/12, đối chiếu 07/12 |
 | 5b | Một xe lớn (29/45 chỗ), dù dự bị hay đã gán tuyến, không thay hai xe của hai hướng. | 30/11, đối chiếu 07/12 |
+| 5c | Xe 7 chỗ của công ty (6 khách, không phải taxi) là xe dự bị nhỏ: cùng số xe thì chọn đội xe có tổng sức chứa vừa nhất, nên hướng ít người (≤ 6) đi xe 7 chỗ thay vì xe 16 chỗ thứ hai. | 07/12 |
 | 6 | HCM01 ưu tiên xe 60F01800, BH01 ưu tiên xe 60B06121. Xe 29 chỗ ưu tiên 51B 32914. Tài xế lấy theo danh mục xe. | 30/11, 01/12 |
 
 ### Chia người
@@ -93,8 +94,8 @@ Lỗi đã sửa ngày 07/12 (đối chiếu tự động lần đầu, 0/5 → 
 
 | Xe | Số người | Trạm theo thứ tự đón (số người) |
 |---|---|---|
-| Biên Hòa | 4 | BV Đồng Nai 1, Hoa Sen 1, Tâm Hồng Phước 1, Đại Lộ 1 |
-| HCM | 14 | Phước Tân 4, Long Bình Tân 1, Vũng Tàu 2, Ngã 3 An Bình 1, TH An Bình 1, Huỳnh Văn Lũy 1, RMK 1, Thủ Đức 1, Gò Vấp 2 |
+| Biên Hòa, xe 7 chỗ | 4 | BV Đồng Nai 1, Hoa Sen 1, Tâm Hồng Phước 1, Đại Lộ 1 |
+| HCM, xe 16 chỗ | 14 | Phước Tân 4, Long Bình Tân 1, Vũng Tàu 2, Ngã 3 An Bình 1, TH An Bình 1, Huỳnh Văn Lũy 1, RMK 1, Thủ Đức 1, Gò Vấp 2 |
 
 Ghi chú của người xếp xe (07/12): cùng hướng mới gom một xe; hôm nay có 3 hướng: BV Đồng Nai – Đại Lộ; Ngã 3 An Bình – Huỳnh Văn Lũy; HCM (Vũng Tàu, RMK, Thủ Đức). Gom hay không tùy số người từng hướng.
 Code xuất trước khi sửa: 1 xe 15 người gom cả 3 hướng + taxi 3 người Phước Tân. Dữ liệu đăng ký trên web hôm đó có 15 người đi xe (thiếu Long Bình Tân 1, Gò Vấp 2 so với phiếu; 5 người tự túc), web gom cả 15 người lên một xe; nay tách xe Biên Hòa 4 người riêng.

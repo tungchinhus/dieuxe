@@ -243,6 +243,11 @@ describe('Xếp xe phụ trội (phu-troi-vehicle-packing)', () => {
     expect(taxisOf(loads).length).toBe(0);
     expect(loads.map(l => l.registrations.length)).toEqual([14, 4]);
     expect(summary(loads[1])).toEqual({ 'BV Đồng Nai': 1, 'Nhà trẻ Hoa Sen': 1, 'BV Tâm Hồng Phước': 1, 'Giáo xứ Đại Lộ': 1 });
+
+    // Có xe 7 chỗ dự bị thì 4 người Biên Hòa đi xe 7 chỗ thay vì xe 16 chỗ thứ hai (phiếu 07/12).
+    const xe7: PackingFleetVehicle = { plate: 'XE7', routes: [], capacity: 6, reserve: true };
+    const withSmall = packing.planForFleet(loads.flatMap(l => l.registrations), [...fleet('HCM01', 'BH01'), xe7]);
+    expect(withSmall.map(l => [l.plateDisplay, l.registrations.length])).toEqual([['HCM01', 14], ['XE7', 4]]);
   });
 
   it('một xe 29 chỗ đã gán tuyến cũng không thay cho hai xe của hai hướng (30/11)', () => {
