@@ -151,8 +151,8 @@ function bestMatching(mine: string[][], theirs: string[][]): { total: number; pa
 /** Sức chứa khách theo dòng tuyến của khối Excel ("Xe: 29 chỗ - ..."); taxi = 0. */
 function capOfHeader(header: string): number {
   if (/TUYẾN:\s*TAXI/i.test(header)) return 0;
-  const seats = Number(/(\d{2})\s*(?:chỗ|C)/i.exec(header.split('Xe:').pop() || '')?.[1] || 16);
-  return seats === 45 ? 44 : seats === 29 ? 28 : 15;
+  const seats = Number(/(?<!\d)(\d{1,2})\s*(?:chỗ|C)/i.exec(header.split('Xe:').pop() || '')?.[1] || 16);
+  return seats === 45 ? 44 : seats === 29 ? 28 : seats === 7 ? 6 : 15;
 }
 const fleetText = (vs: Vehicle[]) => vs.map(v => (v.capacity === 0 ? `taxi:${v.names.length}` : `${v.capacity}:${v.names.length}`)).join(' / ');
 

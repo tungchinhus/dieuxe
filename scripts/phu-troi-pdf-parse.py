@@ -12,12 +12,10 @@ import pdfplumber
 def capacity_of(note):
     """Sức chứa theo loại xe ghi trên phiếu (16C/29C/45C); None nếu phiếu không ghi loại xe."""
     text = (note or '').upper()
-    if re.search(r'45\s*C', text):
-        return 44
-    if re.search(r'29\s*C', text):
-        return 28
-    if re.search(r'16\s*C', text):
-        return 15
+    # "16C", "16 chỗ", "Xe: 7 chỗ - 60A..." (07/12 có xe 7 chỗ chở 6 khách).
+    for seats, passengers in (('45', 44), ('29', 28), ('16', 15), ('7', 6)):
+        if re.search(r'(?<!\d)' + seats + r'\s*C', text):
+            return passengers
     return None
 
 
