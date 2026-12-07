@@ -51,8 +51,12 @@ export interface DayCheck {
   date: string; // dd/mm/yyyy
   pdf: string;
   people: number;
+  /**
+   * ĐÚNG = đúng người trên từng xe (đúng tuyến, chia nhóm đúng quy luật) và đúng số xe. Biển số, tài xế, loại xe
+   * và thứ tự đón không tính (xe/tài xế là dữ liệu tạm, người dùng chốt 07/12/2026); khác thì chỉ ghi vào notes.
+   */
   ok: boolean;
-  /** Số xe và loại xe giống PDF. */
+  /** Số xe và loại xe giống PDF (chỉ để tham khảo, không quyết định ĐÚNG/LỆCH). */
   fleetOk: boolean;
   /** Số người lên đúng xe (ghép xe theo trùng người nhiều nhất). */
   matched: number;
@@ -62,7 +66,10 @@ export interface DayCheck {
   theirs: string;
   /** Cùng đội xe như PDF thì code chia người đúng bao nhiêu (tách lỗi chọn xe khỏi lỗi chia người). */
   matchedSameFleet: number;
+  /** Chỗ lệch làm ngày bị LỆCH. */
   issues: string[];
+  /** Khác PDF nhưng không tính lỗi: loại xe, thứ tự đón. */
+  notes: string[];
   excel: string;
 }
 
@@ -167,6 +174,7 @@ function compare(mine: Vehicle[], theirs: Vehicle[], stationOf: Map<string, stri
       .filter((s, i, a) => i === 0 || a[i - 1] !== s)
       .join(' > ');
   const issues: string[] = [];
+  const notes: string[] = [];
   let exact = 0;
   theirs.forEach((v, j) => {
     const i = pairs.indexOf(j);
@@ -178,12 +186,12 @@ function compare(mine: Vehicle[], theirs: Vehicle[], stationOf: Map<string, stri
     const tag = `xe PDF ${j + 1} (${v.capacity ? v.capacity + 1 + ' chỗ' : 'taxi'})`;
     if (missing.length) issues.push(`${tag} thiếu: ${missing.map(n => `${n} [${stationOf.get(n)}]`).join(', ')}`);
     if (extra.length) issues.push(`${tag} thừa: ${extra.map(n => `${n} [${stationOf.get(n)}]`).join(', ')}`);
-    if (!missing.length && !extra.length && !sameOrder) issues.push(`${tag} khác thứ tự đón: code ${seq(ours)} | PDF ${seq(v.names)}`);
+    if (!missing.length && !extra.length && !sameOrder) notes.push(`${tag} khác thứ tự đón: code ${seq(ours)} | PDF ${seq(v.names)}`);
   });
   mine.forEach((v, i) => {
     if (pairs[i] >= theirs.length && v.names.length) issues.push(`xe thừa của code (${v.capacity ? v.capacity + 1 + ' chỗ' : 'taxi'}): ${v.names.length} người`);
   });
-  return { total, exact, issues };
+  return { total, exact, issues, notes };
 }
 
 const results: DayCheck[] = [];
@@ -248,12 +256,14 @@ for (const date of recent) {
     ...sameFleet.map(l => `- ${l.isTaxi ? 'taxi' : 'xe'} ${stationSeq(l.registrations.map(r => r.hoTen!))}`),
     ''
   );
-  const issues = [...(fleetOk ? [] : [`đội xe khác: code ${fleetText(mine)} | PDF ${fleetText(theirs)}`]), ...cmp.issues];
+  const countOk = mine.filter(v => v.names.length).length === theirs.filter(v => v.names.length).length;
+  const issues = [...(countOk ? [] : [`số xe khác: code ${fleetText(mine)} | PDF ${fleetText(theirs)}`]), ...cmp.issues];
+  const notes = [...(fleetOk || !countOk ? [] : [`loại xe khác (không tính lỗi): code ${fleetText(mine)} | PDF ${fleetText(theirs)}`]), ...cmp.notes];
   results.push({
     date,
     pdf: path.basename(file),
     people: total,
-    ok: fleetOk && cmp.total === total && cmp.exact === theirs.length && mine.length === theirs.length,
+    ok: countOk && cmp.total === total && !cmp.issues.length,
     fleetOk,
     matched: cmp.total,
     exactVehicles: cmp.exact,
@@ -261,6 +271,7 @@ for (const date of recent) {
     theirs: fleetText(theirs),
     matchedSameFleet: sf.total,
     issues,
+    notes,
     excel,
   });
 }
@@ -279,7 +290,9 @@ const lines = [
   `${results.length} ngày gần nhất có PDF: ${results.map(r => r.date).join(', ') || 'không có'}`,
   `Đúng liên tiếp (tính từ ngày mới nhất): **${streak}/${days}**${readyToDeploy ? ' → ĐỦ ĐIỀU KIỆN BÁO DEPLOY' : ''}`,
   '',
-  '| Ngày | Kết quả | Đội xe đúng | Người đúng xe | Xe đúng hẳn | Code (chỗ khách:người) | PDF | Cùng đội xe PDF |',
+  'ĐÚNG = đúng người trên từng xe (đúng tuyến, chia đúng quy luật) và đúng số xe. Biển số, tài xế, loại xe, thứ tự đón không tính lỗi.',
+  '',
+  '| Ngày | Kết quả | Loại xe giống PDF | Người đúng xe | Xe đúng hẳn | Code (chỗ khách:người) | PDF | Cùng đội xe PDF |',
   '|---|---|---|---|---|---|---|---|',
   ...results.map(
     r =>
@@ -288,6 +301,9 @@ const lines = [
   '',
   '## Chỗ lệch',
   ...results.filter(r => r.issues.length).flatMap(r => [`### ${r.date}`, ...r.issues.map(i => `- ${i}`)]),
+  '',
+  '## Khác PDF nhưng không tính lỗi',
+  ...results.filter(r => r.notes.length).flatMap(r => [`### ${r.date}`, ...r.notes.map(i => `- ${i}`)]),
   '',
   '## Trạm từng xe',
   ...detail,
@@ -300,6 +316,7 @@ fs.writeFileSync(statePath, JSON.stringify({ ...state, lastRun: today, streak, r
 for (const r of results) {
   console.log(`${r.date}  ${r.ok ? 'ĐÚNG' : 'LỆCH'}  đội xe ${r.fleetOk ? 'đúng' : 'sai'}  người ${r.matched}/${r.people}  xe đúng hẳn ${r.exactVehicles}  (code ${r.ours} | PDF ${r.theirs})  cùng đội xe: ${r.matchedSameFleet}/${r.people}`);
   r.issues.forEach(i => console.log(`      - ${i}`));
+  r.notes.forEach(i => console.log(`      (ghi chú) ${i}`));
 }
 console.log(`Đúng liên tiếp: ${streak}/${days}${readyToDeploy ? '  → ĐỦ ĐIỀU KIỆN BÁO DEPLOY' : ''}`);
 console.log(`Báo cáo: ${report}`);

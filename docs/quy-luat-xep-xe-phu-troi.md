@@ -102,12 +102,12 @@ Code xuất trước khi sửa: 1 xe 15 người gom cả 3 hướng + taxi 3 ng
 
 ## 4. Đối chiếu tự động hằng ngày
 
-`node scripts/phu-troi-doi-chieu.mjs` đọc các "DS PHỤ TRỘI dd.mm.pdf" trong `datapdfs/` (rồi `DataSapXe/`, `D:\DataDieuXe`), lấy 5 ngày gần nhất, cho code xếp lại đúng danh sách người đó theo đường xuất Excel của app và so với PDF: đội xe, người trên từng xe, thứ tự đón. Kết quả có tên nhân viên nên nằm ở `exports/phu-troi-doi-chieu/` (đã gitignore). Đúng cả 5 ngày liên tiếp thì báo người dùng để deploy.
+`node scripts/phu-troi-doi-chieu.mjs` đọc các "DS PHỤ TRỘI dd.mm.pdf" trong `datapdfs/` (rồi `DataSapXe/`, `D:\DataDieuXe`), lấy 5 ngày gần nhất, cho code xếp lại đúng danh sách người đó theo đường xuất Excel của app và so với PDF. Một ngày **ĐÚNG** khi đúng người trên từng xe (đúng tuyến, chia nhóm đúng quy luật) và đúng số xe. Biển số, tài xế, loại xe và thứ tự đón là dữ liệu tạm, khác PDF chỉ ghi vào mục "Khác PDF nhưng không tính lỗi" (người dùng chốt 07/12/2026). Kết quả có tên nhân viên nên nằm ở `exports/phu-troi-doi-chieu/` (đã gitignore). Đúng cả 5 ngày liên tiếp thì báo người dùng để deploy.
 
 ## 5. Thêm một ngày mới
 
 1. Đọc phiếu đúng: `python scripts/phu-troi-pdf-parse.py <phiếu.pdf> <kết-quả.json>`.
-2. So với file web xuất cùng ngày: số xe, loại xe, người trên từng xe, thứ tự đón.
+2. So với file web xuất cùng ngày: số xe và người trên từng xe (bắt buộc khớp); loại xe, thứ tự đón (chỉ tham khảo).
 3. Sửa cấu hình trong `src/app/services/phu-troi-station-zones.ts` hoặc `phu-troi-default-assignment.ts`; chỉ sửa logic trong `phu-troi-vehicle-packing.service.ts` khi cấu hình không diễn đạt được.
 4. Thêm một test chỉ ghi trạm và số người của ngày đó vào `phu-troi-vehicle-packing.service.spec.ts`, để các ngày sau không làm hỏng ngày cũ.
 5. Chạy `npx ng test --watch=false --browsers=ChromeHeadless --include="src/app/services/phu-troi*.spec.ts"`.
