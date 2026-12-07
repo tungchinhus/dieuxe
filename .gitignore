@@ -40,3 +40,12 @@ testem.log
 # System files
 .DS_Store
 Thumbs.db
+
+# local secrets
+.env
+
+# Dữ liệu nhân viên (PDF/Excel phụ trội, kết quả đối chiếu): không commit
+/datapdfs/
+/DataSapXe/
+/exports/
+

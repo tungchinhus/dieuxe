@@ -1,57 +1,185 @@
 <div class="container">
-  <!-- Header Section -->
-  <mat-toolbar class="header-toolbar">
-    <button
-      type="button"
-      aria-label="Toggle sidenav"
-      mat-icon-button
-      (click)="toggleSidenav()"
-      class="menu-toggle">
-      <mat-icon aria-label="Side nav toggle icon">menu</mat-icon>
-    </button>
-  </mat-toolbar>
-
-  <!-- Main Content -->
+  <!-- Main Content Area -->
   <div class="main-content">
-    <!-- Search and Action Section -->
-    <mat-card class="action-card">
-      <div class="action-container">
-        <div class="search-container">
-          <mat-form-field appearance="outline" class="search-field">
-            <mat-label>Tìm kiếm theo tên, mã nhân viên...</mat-label>
-            <input matInput 
-                   placeholder="Tìm kiếm theo tên, mã nhân viên...">
-            <mat-icon matSuffix>search</mat-icon>
-          </mat-form-field>
+    <!-- Top Header Bar -->
+    <div class="top-header">
+      <div class="header-content">
+        <h1 class="header-title">Quản lý Đăng ký Xe</h1>
+        <p class="header-subtitle">Quản lý đăng ký xe đưa đón của nhân viên</p>
+      </div>
+    </div>
+
+    
+    <!-- Content Wrapper -->
+    <div class="content-wrapper">
+      <!-- Search and Action Section -->
+      <div class="search-action-bar">
+      <div class="search-container">
+        <mat-form-field appearance="outline" class="search-field">
+          <mat-label>Tìm kiếm nhanh theo họ tên, trạm xe...</mat-label>
+          <input matInput 
+                 #searchInput
+                 (input)="applyFilter(searchInput.value)"
+                 placeholder="Tìm kiếm nhanh theo họ tên, trạm xe...">
+          <mat-icon matSuffix>search</mat-icon>
+          <button mat-icon-button 
+                  matSuffix 
+                  *ngIf="searchInput.value"
+                  (click)="clearSearch(searchInput)"
+                  matTooltip="Xóa tìm kiếm">
+            <mat-icon>clear</mat-icon>
+          </button>
+        </mat-form-field>
+
+        <!-- Date picker to choose display date for PDF/export -->
+        <mat-form-field appearance="outline" class="date-field" style="margin-left: 12px; min-width: 220px;">
+          <mat-label>Chọn ngày hiển thị</mat-label>
+          <input matInput [matDatepicker]="displayDatePicker" [(ngModel)]="displayDate" (dateChange)="onDisplayDateChange()" placeholder="Chọn ngày">
+          <mat-datepicker-toggle matSuffix [for]="displayDatePicker"></mat-datepicker-toggle>
+          <mat-datepicker #displayDatePicker></mat-datepicker>
+        </mat-form-field>
+      </div>
+      
+      <div class="button-container">
+        <button mat-raised-button 
+                color="primary" 
+                (click)="openAddRegistrationDialog()"
+                class="action-button">
+          <mat-icon>add</mat-icon>
+          Thêm Đăng ký
+        </button>
+        
+        <button mat-raised-button 
+                color="primary" 
+                [disabled]="isImportingExcel"
+                [matMenuTriggerFor]="importMenu"
+                class="action-button">
+          <mat-icon>upload_file</mat-icon>
+          Import từ Excel
+        </button>
+
+        <mat-menu #importMenu="matMenu">
+          <button mat-menu-item (click)="openFileUploadDialog()">
+            <mat-icon>upload_file</mat-icon>
+            <span>Import từ Excel(PT)</span>
+          </button>
+          <button mat-menu-item (click)="openFileUploadDialogHC()" [disabled]="true">
+            <mat-icon>upload_file</mat-icon>
+            <span>Import từ Excel(HC)</span>
+          </button>
+        </mat-menu>
+        
+        <button mat-raised-button 
+                color="warn" 
+                [disabled]="getSelectedCount() === 0"
+                (click)="deleteSelectedRegistrations()"
+                class="action-button">
+          <mat-icon>delete</mat-icon>
+          Xóa Đã chọn ({{ getSelectedCount() }})
+        </button>
+        
+        <button mat-raised-button 
+                color="accent" 
+                [disabled]="dataSource.data.length === 0 || isExportingPDF || isExportingExcel || isExportingEmployeeStationPDF"
+                [matMenuTriggerFor]="pdfMenu"
+                class="action-button">
+          <mat-icon>picture_as_pdf</mat-icon>
+          Xuất PDF
+        </button>
+        
+        <mat-menu #pdfMenu="matMenu">
+          <button mat-menu-item (click)="exportToPDF()">
+            <mat-icon>description</mat-icon>
+            <span>Phiếu báo làm thêm giờ (PDF)</span>
+          </button>
+          <button mat-menu-item (click)="exportToExcel()">
+            <mat-icon>table_chart</mat-icon>
+            <span>Phiếu báo làm thêm giờ (Excel)</span>
+          </button>
+          <button mat-menu-item (click)="openStationAssignmentDialog()" [disabled]="true">
+            <mat-icon>assignment</mat-icon>
+            <span>Phân công tài xế và xe</span>
+          </button>
+          <button mat-menu-item (click)="exportEmployeeStationPDF()" [disabled]="true">
+            <mat-icon>people</mat-icon>
+            <span>Danh sách nhân viên theo trạm</span>
+          </button>
+        </mat-menu>
+      </div>
+    </div>
+
+    <!-- Time Filter Section -->
+    <div class="time-filter-section" *ngIf="hasAdminRole()">
+      <div class="time-filter-card">
+        <div class="time-filter-header">
+          <mat-icon>schedule</mat-icon>
+          <span>Tìm kiếm theo thời gian đăng ký</span>
         </div>
         
-        <div class="button-container">
+        <div class="time-filter-controls">
+          <mat-form-field appearance="outline" class="date-field">
+            <mat-label>Từ ngày</mat-label>
+            <input matInput 
+                   [matDatepicker]="startPicker"
+                   [(ngModel)]="startDate"
+                   (dateChange)="applyFilter()"
+                   placeholder="Chọn ngày bắt đầu">
+            <mat-datepicker-toggle matSuffix [for]="startPicker"></mat-datepicker-toggle>
+            <mat-datepicker #startPicker></mat-datepicker>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" class="date-field">
+            <mat-label>Đến ngày</mat-label>
+            <input matInput 
+                   [matDatepicker]="endPicker"
+                   [(ngModel)]="endDate"
+                   placeholder="Chọn ngày kết thúc">
+            <mat-datepicker-toggle matSuffix [for]="endPicker"></mat-datepicker-toggle>
+            <mat-datepicker #endPicker></mat-datepicker>
+          </mat-form-field>
+
           <button mat-raised-button 
                   color="primary" 
-                  (click)="openAddRegistrationDialog()"
-                  class="action-button">
-            <mat-icon>add</mat-icon>
-            Thêm Đăng ký
+                  (click)="searchByDate()"
+                  class="search-date-button">
+            <mat-icon>search</mat-icon>
+            Tìm kiếm
           </button>
-          
-          <button mat-raised-button 
-                  color="accent" 
-                  (click)="openFileUploadDialog()"
-                  class="action-button">
-            <mat-icon>upload_file</mat-icon>
-            Import từ Excel
+
+          <button mat-stroked-button 
+                  (click)="clearDateSearch()"
+                  class="clear-date-button">
+            <mat-icon>clear</mat-icon>
+            Xóa bộ lọc
           </button>
-          
+
+          <button mat-icon-button 
+                  color="warn" 
+                  (click)="clearAllFilters()"
+                  matTooltip="Xóa tất cả bộ lọc"
+                  class="clear-filter-button">
+            <mat-icon>clear_all</mat-icon>
+          </button>
         </div>
       </div>
-    </mat-card>
+    </div>
 
     <!-- Data Display Section -->
-    <mat-card class="table-card">
-      <div class="table-container">
-        <h3>Danh sách đăng ký xe</h3>
-        <div class="table-wrapper">
-          <table mat-table [dataSource]="dataSource" class="mat-elevation-z8">
+    <div class="table-section">
+      <div class="table-header">
+        <h3 class="table-title">Danh sách đăng ký xe</h3>
+        <div class="search-results-info" *ngIf="getFilteredCount() !== getTotalCount() || startDate || endDate">
+          <mat-icon>search</mat-icon>
+          <span>Hiển thị {{ getFilteredCount() }} / {{ getTotalCount() }} kết quả</span>
+          <span *ngIf="startDate || endDate" class="filter-info">
+            • Lọc theo thời gian
+            <span *ngIf="startDate">từ {{ startDate | date:'dd/MM/yyyy' }}</span>
+            <span *ngIf="endDate">đến {{ endDate | date:'dd/MM/yyyy' }}</span>
+          </span>
+        </div>
+      </div>
+      <div class="table-wrapper">
+        <table mat-table [dataSource]="dataSource" class="data-table">
             <!-- Select Column -->
             <ng-container matColumnDef="select">
               <th mat-header-cell *matHeaderCellDef>
@@ -62,11 +190,11 @@
                   [aria-label]="checkboxLabel()">
                 </mat-checkbox>
               </th>
-              <td mat-cell *matCellDef="let element">
+              <td mat-cell *matCellDef="let row">
                 <mat-checkbox
                   (click)="$event.stopPropagation()"
-                  (change)="$event ? toggleSelection(element) : null"
-                  [checked]="isSelected(element)"
+                  (change)="$event ? toggleSelection(row) : null"
+                  [checked]="isSelected(row)"
                   [aria-label]="checkboxLabel()">
                 </mat-checkbox>
               </td>
@@ -74,51 +202,59 @@
 
             <!-- Mã nhân viên Column -->
             <ng-container matColumnDef="maNhanVien">
-              <th mat-header-cell *matHeaderCellDef>Mã NV</th>
-              <td mat-cell *matCellDef="let element">{{element.maNhanVien}}</td>
+              <th mat-header-cell *matHeaderCellDef>Mã Nhân Viên</th>
+              <td mat-cell *matCellDef="let row">{{row.maNhanVien}}</td>
             </ng-container>
 
             <!-- Họ tên Column -->
             <ng-container matColumnDef="hoTen">
-              <th mat-header-cell *matHeaderCellDef>Họ tên</th>
-              <td mat-cell *matCellDef="let element">{{element.hoTen}}</td>
+              <th mat-header-cell *matHeaderCellDef>Tên Nhân Viên</th>
+              <td mat-cell *matCellDef="let row">{{row.hoTen}}</td>
             </ng-container>
 
             <!-- Điện thoại Column -->
             <ng-container matColumnDef="dienThoai">
-              <th mat-header-cell *matHeaderCellDef>Điện thoại</th>
-              <td mat-cell *matCellDef="let element">{{element.dienThoai}}</td>
+              <th mat-header-cell *matHeaderCellDef>Số Điện Thoại</th>
+              <td mat-cell *matCellDef="let row">{{row.dienThoai}}</td>
             </ng-container>
 
             <!-- Ngày đăng ký Column -->
             <ng-container matColumnDef="ngayDangKy">
-              <th mat-header-cell *matHeaderCellDef>Ngày đăng ký</th>
-              <td mat-cell *matCellDef="let element">{{element.ngayDangKy}}</td>
+              <th mat-header-cell *matHeaderCellDef>Ngày Đăng Ký</th>
+              <td mat-cell *matCellDef="let row">{{row.ngayDangKy}}</td>
             </ng-container>
 
             <!-- Thời gian Column -->
             <ng-container matColumnDef="thoiGianBatDau">
-              <th mat-header-cell *matHeaderCellDef>Thời gian</th>
-              <td mat-cell *matCellDef="let element">{{element.thoiGianBatDau}} - {{element.thoiGianKetThuc}}</td>
+              <th mat-header-cell *matHeaderCellDef>Thời Gian</th>
+              <td mat-cell *matCellDef="let row">
+                <span *ngIf="row.thoiGianBatDau && row.thoiGianKetThuc; else noTime">
+                  {{formatTime(row.thoiGianBatDau)}} - {{formatTime(row.thoiGianKetThuc)}}
+                </span>
+                <ng-template #noTime>
+                  <span class="no-time">Chưa có thời gian</span>
+                </ng-template>
+              </td>
             </ng-container>
 
             <!-- Trạm xe Column -->
             <ng-container matColumnDef="tramXe">
-              <th mat-header-cell *matHeaderCellDef>Trạm xe</th>
-              <td mat-cell *matCellDef="let element">{{element.tramXe}}</td>
+              <th mat-header-cell *matHeaderCellDef>Trạm Xe</th>
+              <td mat-cell *matCellDef="let row">{{row.tramXe}}</td>
             </ng-container>
 
-            <!-- Tuyến xe Column -->
+            <!-- Mã tuyến xe Column (chỉ hiển thị cho super_admin) -->
             <ng-container matColumnDef="maTuyenXe">
-              <th mat-header-cell *matHeaderCellDef>Tuyến xe</th>
-              <td mat-cell *matCellDef="let element">{{element.maTuyenXe}}</td>
+              <th mat-header-cell *matHeaderCellDef>Mã Tuyến Xe</th>
+              <td mat-cell *matCellDef="let row">{{row.maTuyenXe || 'Chưa phân tuyến'}}</td>
             </ng-container>
+
 
             <!-- Actions Column -->
             <ng-container matColumnDef="actions">
               <th mat-header-cell *matHeaderCellDef></th>
-              <td mat-cell *matCellDef="let element">
-                <button mat-icon-button [matMenuTriggerFor]="menu" [matMenuTriggerData]="{registration: element}">
+              <td mat-cell *matCellDef="let row">
+                <button mat-icon-button [matMenuTriggerFor]="menu" [matMenuTriggerData]="{registration: row}">
                   <mat-icon>more_vert</mat-icon>
                 </button>
                 <mat-menu #menu="matMenu">
@@ -137,7 +273,8 @@
             </ng-container>
 
             <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-            <tr mat-row *matRowDef="let row; columns: displayedColumns;" class="table-row"></tr>
+            <tr mat-row *matRowDef="let row; columns: displayedColumns;" 
+                [class.selected-row]="isSelected(row)"></tr>
           </table>
           
           <mat-paginator 
@@ -148,6 +285,25 @@
           </mat-paginator>
         </div>
       </div>
-    </mat-card>
+    </div>
+    </div>
   </div>
-</div>
+
+  <!-- Fullscreen Loading Overlay -->
+  <div *ngIf="isImportingExcel || isExportingPDF || isExportingExcel || isExportingEmployeeStationPDF" class="loading-overlay">
+    <div class="loading-content">
+      <mat-spinner class="loading-spinner" diameter="50"></mat-spinner>
+      <div class="loading-text">
+        <span *ngIf="isImportingExcel">Đang import dữ liệu từ Excel...</span>
+        <span *ngIf="isExportingPDF">Đang tạo file PDF...</span>
+        <span *ngIf="isExportingExcel">Đang tạo file Excel...</span>
+        <span *ngIf="isExportingEmployeeStationPDF">Đang tạo file PDF danh sách nhân viên...</span>
+      </div>
+      <div class="loading-subtitle">
+        <span *ngIf="isImportingExcel">Vui lòng chờ trong giây lát</span>
+        <span *ngIf="isExportingPDF">Vui lòng chờ trong giây lát</span>
+        <span *ngIf="isExportingExcel">Vui lòng chờ trong giây lát</span>
+        <span *ngIf="isExportingEmployeeStationPDF">Vui lòng chờ trong giây lát</span>
+      </div>
+    </div>
+  </div>

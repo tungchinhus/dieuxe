@@ -4,6 +4,7 @@ export interface XeDuaDon {
   TenTaiXe: string;
   SoDienThoaiTaiXe: string;
   LoaiXe: string;
+  MaNhaXe?: string; // Thêm trường liên kết với nhà xe
   GhiChu?: string;
   createdAt?: Date;
   updatedAt?: Date;
@@ -52,7 +53,8 @@ export enum LoaiXe {
   XE_7_CHO = 'Xe 7 chỗ',
   XE_16_CHO = 'Xe 16 chỗ',
   XE_29_CHO = 'Xe 29 chỗ',
-  XE_45_CHO = 'Xe 45 chỗ'
+  XE_45_CHO = 'Xe 45 chỗ',
+  XE_TAXI_7_CHO = 'Xe taxi 7 chỗ'
 }
 
 export enum LoaiCa {
@@ -69,4 +71,44 @@ export enum PhongBan {
   MARKETING = 'Marketing',
   SALES = 'Kinh doanh',
   OPERATIONS = 'Vận hành'
+}
+
+// Station Assignment Models for PDF Export
+export interface StationAssignment {
+  stationId: string;
+  stationName: string;
+  routeCode: string;
+  routeName: string;
+  assignedDriver: DriverInfo;
+  assignedVehicle: VehicleInfo;
+  employeeCount: number;
+  assignedAt: Date;
+  thuTu?: number; // Order of station in route
+}
+
+export interface DriverInfo {
+  driverId: string;
+  driverName: string;
+  phoneNumber: string;
+  licenseNumber?: string;
+  vehicleId?: string;
+  licensePlate?: string;
+  vehicleType?: string;
+}
+
+export interface VehicleInfo {
+  vehicleId: string;
+  licensePlate: string;
+  vehicleType: string;
+  capacity: number;
+  garageId?: string;
+  garageName?: string;
+}
+
+export interface PDFExportData {
+  exportDate: Date;
+  stationAssignments: StationAssignment[];
+  totalEmployees: number;
+  totalVehicles: number;
+  totalStations: number;
 }

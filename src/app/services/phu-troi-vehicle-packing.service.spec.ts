@@ -1,0 +1,243 @@
+import { PackingFleetVehicle, PhuTroiVehiclePackingService, VehicleLoad } from './phu-troi-vehicle-packing.service';
+import { PhuTroiVehicleRouteSortService, SortableRegistration } from './phu-troi-vehicle-route-sort.service';
+
+const PHUOC_TAN = 'Phước Tân (Cây xăng Toàn Dung)';
+const BEN_GO = 'Ngã 3 Bến Gỗ';
+const LONG_BINH_TAN = 'Ngã 3 Long Bình Tân';
+const VUNG_TAU = 'Ngã 4 Vũng Tàu (Ajinomoto)';
+
+describe('Xếp xe phụ trội (phu-troi-vehicle-packing)', () => {
+  const sort = new PhuTroiVehicleRouteSortService();
+  const packing = new PhuTroiVehiclePackingService(sort);
+
+  /** Danh sách nhân viên giả: [trạm, số người]. */
+  const people = (...stations: [string, number][]): SortableRegistration[] => {
+    let id = 0;
+    return stations.flatMap(([tramXe, count]) =>
+      Array.from({ length: count }, () => ({ hoTen: `NV ${String(++id).padStart(3, '0')}`, tramXe }))
+    );
+  };
+  const fleet = (...routes: string[]): PackingFleetVehicle[] =>
+    routes.map(route => ({ plate: route, routes: [route], capacity: 15 }));
+  const stationsOf = (load: VehicleLoad<SortableRegistration>) => load.registrations.map(r => r.tramXe!);
+  const summary = (load: VehicleLoad<SortableRegistration>) =>
+    stationsOf(load).reduce<Record<string, number>>((acc, s) => ({ ...acc, [s]: (acc[s] || 0) + 1 }), {});
+  const vehiclesOf = (loads: VehicleLoad<SortableRegistration>[]) => loads.filter(l => !l.isTaxi);
+  const taxisOf = (loads: VehicleLoad<SortableRegistration>[]) => loads.filter(l => l.isTaxi);
+
+  // Số người theo trạm của phiếu xếp tay ngày 30/11/2026.
+  const day3011 = () =>
+    people(
+      [PHUOC_TAN, 4], [LONG_BINH_TAN, 1], [VUNG_TAU, 3], ['Ngã 4 Thủ Đức', 4], ['RMK', 1], ['Chợ Gò Vấp', 1],
+      ['BV Đồng Nai', 2], ['Nhà trẻ Hoa Sen', 1], ['BV 7B', 1], ['BV Tâm Hồng Phước', 1], ['Giáo xứ Đại Lộ', 2],
+      ['Trường Tiểu học An Bình', 1], ['Cổng chào Tân Mai', 1], ['Ngã 3 Huỳnh Văn Lũy (đối diện Metro)', 1]
+    );
+
+  it('30/11: một xe HCM kèm trạm linh động, một xe Biên Hòa', () => {
+    const loads = packing.planForFleet(day3011(), fleet('HCM01', 'BH01'));
+
+    expect(loads.map(l => l.registrations.length)).toEqual([14, 10]);
+    expect(stationsOf(loads[0]).filter((s, i, a) => a.indexOf(s) === i)).toEqual([
+      PHUOC_TAN, LONG_BINH_TAN, VUNG_TAU, 'Ngã 4 Thủ Đức', 'RMK', 'Chợ Gò Vấp',
+    ]);
+  });
+
+  it('chỉ dùng số xe cần thiết và chọn đủ hai hướng dù đã gán nhiều xe', () => {
+    const loads = packing.planForFleet(day3011(), fleet('HCM01', 'HCM02', 'BH01', 'BH02'));
+
+    expect(loads.map(l => l.routeLabel)).toEqual(['HCM01', 'BH01']);
+    expect(loads.map(l => l.registrations.length)).toEqual([14, 10]);
+  });
+
+  it('vừa một xe thì gom tất cả, kể cả khác hướng', () => {
+    const loads = packing.planForFleet(
+      people([BEN_GO, 3], ['Bà Chiểu', 6], ['BV 7B', 6]),
+      fleet('HCM01', 'BH01', 'BH02')
+    );
+
+    expect(loads.length).toBe(1);
+    expect(loads[0].registrations.length).toBe(15);
+  });
+
+  it('dư 1 người: người ở trạm gần công ty nhất đi taxi, không thêm xe', () => {
+    const loads = packing.planForFleet(people([BEN_GO, 2], ['Bà Chiểu', 14]), fleet('HCM01', 'HCM02'));
+
+    expect(vehiclesOf(loads).length).toBe(1);
+    expect(summary(vehiclesOf(loads)[0])).toEqual({ [BEN_GO]: 1, 'Bà Chiểu': 14 });
+    expect(taxisOf(loads).map(stationsOf)).toEqual([[BEN_GO]]);
+  });
+
+  it('dư 6 người đi một taxi, dư 7 người thì thêm xe', () => {
+    const six = packing.planForFleet(people([BEN_GO, 6], ['Bà Chiểu', 15]), fleet('HCM01', 'HCM02'));
+    const seven = packing.planForFleet(people([BEN_GO, 7], ['Bà Chiểu', 15]), fleet('HCM01', 'HCM02'));
+
+    expect(vehiclesOf(six).length).toBe(1);
+    expect(taxisOf(six).map(l => l.registrations.length)).toEqual([6]);
+    expect(vehiclesOf(seven).length).toBe(2);
+    expect(taxisOf(seven).length).toBe(0);
+  });
+
+  it('một hướng quá tải: chuyển người sang xe còn chỗ trước khi nghĩ đến taxi', () => {
+    const loads = packing.planForFleet(
+      people(['Ngã 4 Thủ Đức', 8], ['Cổng 11 (Cây xăng Thành Thái Thịnh)', 3], ['BV 7B', 14]),
+      fleet('HCM01', 'BH01')
+    );
+
+    expect(taxisOf(loads).length).toBe(0);
+    expect(loads.map(l => l.registrations.length)).toEqual([10, 15]);
+    // Người chuyển sang xe HCM là người ở trạm gần công ty nhất của xe quá tải.
+    expect(summary(loads[0])).toEqual({ 'Cổng 11 (Cây xăng Thành Thái Thịnh)': 2, 'Ngã 4 Thủ Đức': 8 });
+  });
+
+  it('trạm linh động được chuyển sang xe còn chỗ trước các trạm khác', () => {
+    // 25 người, 2 xe: trạm linh động không vừa nguyên trạm vào xe nào thì tách ra cho đủ chỗ.
+    const loads = packing.planForFleet(
+      people([PHUOC_TAN, 5], ['Bà Chiểu', 12], ['BV 7B', 12]),
+      fleet('HCM01', 'BH01')
+    );
+
+    expect(taxisOf(loads).length).toBe(0);
+    expect(summary(loads[0])).toEqual({ [PHUOC_TAN]: 3, 'Bà Chiểu': 12 });
+    expect(summary(loads[1])).toEqual({ [PHUOC_TAN]: 2, 'BV 7B': 12 });
+  });
+
+  it('không mất, không trùng người và không xe nào quá sức chứa', () => {
+    const stations = [PHUOC_TAN, BEN_GO, VUNG_TAU, 'RMK', 'Bà Chiểu', 'BV 7B', 'Cổng chào Tân Mai', 'Hà Huy Giáp', 'Trạm lạ'];
+    for (let total = 1; total <= 80; total++) {
+      const riders = people(...stations.map((s, i): [string, number] => [s, Math.floor((total + i) / stations.length)]));
+      const loads = packing.planForFleet(riders, fleet('HCM01', 'HCM02', 'BH01', 'BH02'));
+      const names = loads.flatMap(l => l.registrations.map(r => r.hoTen));
+
+      expect(names.length).toBe(riders.length);
+      expect(new Set(names).size).toBe(riders.length);
+      vehiclesOf(loads).forEach(l => expect(l.registrations.length).toBeLessThanOrEqual(15));
+      taxisOf(loads).forEach(l => expect(l.registrations.length).toBeLessThanOrEqual(6));
+    }
+  });
+
+  // Số người theo trạm của phiếu xếp tay ngày 01/12/2026 (một người ghi "Bệnh viện 7B").
+  const day0112 = () =>
+    people(
+      [BEN_GO, 1], [VUNG_TAU, 3], ['Ngã 4 Thủ Đức', 4], ['RMK', 2], ['Hàng Xanh (Gần Văn Thánh)', 1],
+      ['Đinh Tiên Hoàng-ĐBP', 1], ['Bà Chiểu', 1], ['Chợ Gò Vấp', 2],
+      ['Cổng 11 (Cây xăng Thành Thái Thịnh)', 1], ['Công viên Tam Hiệp', 3], ['BV Đồng Nai', 3], ['Nhà trẻ Hoa Sen', 2],
+      ['BV 7B', 2], ['Bệnh viện 7B', 1], ['BV Tâm Hồng Phước', 1], ['Giáo xứ Đại Lộ', 2],
+      [PHUOC_TAN, 7], [LONG_BINH_TAN, 2], ['Ngã 3 An Bình', 2], ['Trường Tiểu học An Bình', 5], ['UBND P.Bình Đa', 1],
+      ['Đầu đường Trần Quốc Toản', 1], ['Chùa Long Quang Tự', 3], ['Cổng chào Tân Mai', 1], ['Chung cư Thanh Bình', 1],
+      ['Ngã 3 Huỳnh Văn Lũy (đối diện Metro)', 5]
+    );
+  const reserve29: PackingFleetVehicle = { plate: 'XE29', routes: [], capacity: 28, reserve: true };
+
+  it('01/12: xe 29 chỗ giúp đi 3 xe thay vì 4 xe 16 chỗ', () => {
+    const loads = packing.planForFleet(day0112(), [...fleet('HCM01', 'BH01', 'BH02', 'BH03'), reserve29]);
+
+    expect(loads.map(l => [l.plateDisplay, l.routeLabel, l.registrations.length])).toEqual([
+      ['HCM01', 'HCM01', 15], ['BH01', 'BH01', 15], ['XE29', 'BH02', 28],
+    ]);
+    // Trạm trên từng xe, đúng thứ tự đón của phiếu.
+    const stopsOf = (load: VehicleLoad<SortableRegistration>) => [...new Set(stationsOf(load).map(s => sort.stationName(s)))];
+    expect(stopsOf(loads[0])).toEqual([
+      BEN_GO, VUNG_TAU, 'Ngã 4 Thủ Đức', 'RMK', 'Hàng Xanh (Gần Văn Thánh)', 'Đinh Tiên Hoàng-ĐBP', 'Bà Chiểu', 'Chợ Gò Vấp',
+    ]);
+    expect(stopsOf(loads[1])).toEqual([
+      'Cổng 11 (Cây xăng Thành Thái Thịnh)', 'Công viên Tam Hiệp', 'BV Đồng Nai', 'Nhà trẻ Hoa Sen', 'BV 7B',
+      'BV Tâm Hồng Phước', 'Giáo xứ Đại Lộ',
+    ]);
+    expect(stopsOf(loads[2])).toEqual([
+      PHUOC_TAN, LONG_BINH_TAN, 'Ngã 3 An Bình', 'Trường Tiểu học An Bình', 'UBND P.Bình Đa', 'Đầu đường Trần Quốc Toản',
+      'Chùa Long Quang Tự', 'Cổng chào Tân Mai', 'Chung cư Thanh Bình', 'Ngã 3 Huỳnh Văn Lũy (đối diện Metro)',
+    ]);
+  });
+
+  // Ngày 4 xe 16 chỗ (02–04/12/2026): HCM | B | C | D + Phước Tân + Vũng Tàu; Long Bình Tân, Bến Gỗ lên xe HCM hoặc C.
+  const HVL = 'Ngã 3 Huỳnh Văn Lũy (đối diện Metro)';
+  const hcm = (): [string, number][] => [
+    ['Ngã 4 Thủ Đức', 4], ['RMK', 2], ['Hàng Xanh (Gần Văn Thánh)', 1], ['Đinh Tiên Hoàng-ĐBP', 1], ['Bà Chiểu', 1], ['Chợ Gò Vấp', 3],
+  ];
+  const cumC: [string, number][] = [
+    ['Ngã 3 An Bình', 2], ['Trường Tiểu học An Bình', 5], ['UBND P.Bình Đa', 1], ['Đầu đường Trần Quốc Toản', 1],
+    ['Chùa Long Quang Tự', 3], ['Cổng chào Tân Mai', 1],
+  ];
+  const plan = (riders: SortableRegistration[]) => packing.planForFleet(riders, fleet('HCM01', 'BH01', 'BH02', 'BH03')).map(summary);
+  const total = (load: Record<string, number>) => Object.values(load).reduce((a, b) => a + b, 0);
+
+  it('02/12: Long Bình Tân lên xe HCM, Bến Gỗ sang xe C, Phước Tân dư 2 người sang xe B', () => {
+    const loads = plan(
+      people(
+        ...hcm(), [LONG_BINH_TAN, 2], [BEN_GO, 1], [PHUOC_TAN, 7], [VUNG_TAU, 4], ['Chung cư Thanh Bình', 1], [HVL, 5],
+        ['Cổng 11 (Cây xăng Thành Thái Thịnh)', 1], ['Công viên Tam Hiệp', 3], ['BV Đồng Nai', 2], ['Nhà trẻ Hoa Sen', 2],
+        ['BV 7B', 2], ['BV Tâm Hồng Phước', 1], ['Giáo xứ Đại Lộ', 1], ...cumC
+      )
+    );
+
+    expect(loads.map(total)).toEqual([14, 14, 14, 15]);
+    expect(loads[0][LONG_BINH_TAN]).toBe(2);
+    expect(loads[1][PHUOC_TAN]).toBe(2);
+    expect(loads[2][BEN_GO]).toBe(1);
+    expect(loads[3]).toEqual({ [PHUOC_TAN]: 5, [VUNG_TAU]: 4, 'Chung cư Thanh Bình': 1, [HVL]: 5 });
+  });
+
+  it('03/12: xe HCM và xe C còn chỗ bằng nhau thì Bến Gỗ lên xe HCM', () => {
+    const loads = plan(
+      people(
+        ...hcm(), [LONG_BINH_TAN, 1], [BEN_GO, 1], [PHUOC_TAN, 7], [VUNG_TAU, 2], ['Chung cư Thanh Bình', 1], [HVL, 5],
+        ['Cổng 11 (Cây xăng Thành Thái Thịnh)', 1], ['Công viên Tam Hiệp', 3], ['BV Đồng Nai', 3], ['Nhà trẻ Hoa Sen', 2],
+        ['BV 7B', 3], ['BV Tâm Hồng Phước', 1], ['Giáo xứ Đại Lộ', 2], ...cumC
+      )
+    );
+
+    expect(loads.map(total)).toEqual([14, 15, 13, 15]);
+    expect(loads[0][BEN_GO]).toBe(1);
+    expect(loads[0][LONG_BINH_TAN]).toBe(1);
+    expect(loads[2]).toEqual(Object.fromEntries(cumC));
+    expect(loads[3]).toEqual({ [PHUOC_TAN]: 7, [VUNG_TAU]: 2, 'Chung cư Thanh Bình': 1, [HVL]: 5 });
+  });
+
+  it('04/12: xe HCM chỉ còn 1 chỗ thì Long Bình Tân sang xe C, Bến Gỗ lên xe HCM', () => {
+    const loads = plan(
+      people(
+        ['Ngã 4 Thủ Đức', 5], ['RMK', 2], ['Hàng Xanh (Gần Văn Thánh)', 1], ['Đinh Tiên Hoàng-ĐBP', 1], ['Bà Chiểu', 2],
+        ['Chợ Gò Vấp', 3], [LONG_BINH_TAN, 2], [BEN_GO, 1], [PHUOC_TAN, 7], [VUNG_TAU, 3], ['Chung cư Thanh Bình', 1], [HVL, 4],
+        ['Cổng 11 (Cây xăng Thành Thái Thịnh)', 1], ['Công viên Tam Hiệp', 2], ['BV Đồng Nai', 3], ['Nhà trẻ Hoa Sen', 1],
+        ['BV 7B', 3], ['BV Tâm Hồng Phước', 1], ['Giáo xứ Đại Lộ', 1], ...cumC
+      )
+    );
+
+    expect(loads.map(total)).toEqual([15, 12, 15, 15]);
+    expect(loads[0][BEN_GO]).toBe(1);
+    expect(loads[2][LONG_BINH_TAN]).toBe(2);
+    expect(loads[3]).toEqual({ [PHUOC_TAN]: 7, [VUNG_TAU]: 3, 'Chung cư Thanh Bình': 1, [HVL]: 4 });
+  });
+
+  it('xe lớn gán tuyến đứng đâu trong đội xe thì vẫn về cụm C + D (01/12)', () => {
+    const xe29: PackingFleetVehicle = { plate: 'XE29', routes: ['BH01'], capacity: 28 };
+    const loads = packing.planForFleet(day0112(), [fleet('HCM01')[0], xe29, fleet('BH02')[0]]);
+
+    expect(loads.map(l => [l.plateDisplay, l.registrations.length])).toEqual([['HCM01', 15], ['BH02', 15], ['XE29', 28]]);
+  });
+
+  it('một xe 29 chỗ đã gán tuyến cũng không thay cho hai xe của hai hướng (30/11)', () => {
+    const xe29: PackingFleetVehicle = { plate: 'XE29', routes: ['BH03'], capacity: 28 };
+    const loads = packing.planForFleet(day3011(), [...fleet('HCM01', 'BH01'), xe29]);
+
+    expect(loads.map(l => l.routeLabel)).toEqual(['HCM01', 'BH01']);
+  });
+
+  it('một xe 29 chỗ dự bị không thay cho hai xe của hai hướng', () => {
+    const loads = packing.planForFleet(day3011(), [...fleet('HCM01', 'BH01'), reserve29]);
+
+    expect(loads.map(l => l.routeLabel)).toEqual(['HCM01', 'BH01']);
+  });
+
+  it('viết đầy đủ hay viết tắt vẫn là cùng một trạm', () => {
+    expect(sort.stationName('Bệnh viện 7B')).toBe('BV 7B');
+    expect(sort.stationName('Đinh Tiên Hoàng-ĐBP')).toBe('Đinh Tiên Hoàng-ĐBP');
+  });
+
+  it('thứ tự đón theo lịch trình: RMK, Cát Lái, Hàng Xanh, Hai Bà Trưng', () => {
+    const order = ['RMK', 'Ngã 3 Cát Lái', 'Hàng Xanh', 'Hai Bà Trưng'];
+    const sorted = sort.sortRegistrations(people(...[...order].reverse().map((s): [string, number] => [s, 1])));
+
+    expect(sorted.map(r => r.tramXe)).toEqual(order);
+  });
+});

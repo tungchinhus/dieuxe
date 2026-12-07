@@ -2,45 +2,261 @@ import { Injectable } from '@angular/core';
 import * as XLSX from 'xlsx';
 import { Registration } from '../models/registration.model';
 import { RouteDetail, RouteDetailCreate } from '../models/route-detail.model';
+import { FirestoreService } from './firestore.service';
+import { NhanVien } from '../models/employee.model';
+import { ImportFormatError, parseTime, ParsedRegistrationRow, validateRegistrationSheet } from './excel-import-sanitize';
 
 @Injectable({
   providedIn: 'root'
 })
 export class ExcelService {
+  private employeeCache: NhanVien[] | null = null;
+  private cacheTimestamp: number = 0;
+  private readonly CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
 
-  constructor() {}
+  /** Dòng bị bỏ qua / ô bị để trống ở lần đọc file gần nhất (readExcelFile / readExcelFileHC). Các dòng khác vẫn nhập. */
+  lastImportWarnings: string[] = [];
+
+  constructor(private firestoreService: FirestoreService) {}
+
+  /**
+   * Get employees with caching
+   * @returns Promise with array of employees
+   */
+  private async getEmployeesWithCache(): Promise<NhanVien[]> {
+    const now = Date.now();
+    
+    // Check if cache is valid
+    if (this.employeeCache && (now - this.cacheTimestamp) < this.CACHE_DURATION) {
+      console.log('Using cached employee data');
+      return this.employeeCache;
+    }
+    
+    // Fetch fresh data
+    console.log('Fetching fresh employee data from database');
+    this.employeeCache = await this.firestoreService.getAllNhanVien();
+    this.cacheTimestamp = now;
+    
+    return this.employeeCache;
+  }
+
+  /**
+   * Detect Excel file type (.xls or .xlsx)
+   * @param file - Excel file
+   * @returns File type string
+   */
+  private detectFileType(file: File): 'xls' | 'xlsx' | 'unknown' {
+    const fileName = file.name.toLowerCase();
+    if (fileName.endsWith('.xls') && !fileName.endsWith('.xlsx')) {
+      return 'xls';
+    } else if (fileName.endsWith('.xlsx')) {
+      return 'xlsx';
+    }
+    return 'unknown';
+  }
 
   /**
    * Read Excel file and convert to Registration array
+   * Supports both .xls (Excel 97-2003) and .xlsx (Excel 2007+) formats
    * @param file - Excel file
    * @returns Promise with array of Registration objects
    */
   async readExcelFile(file: File): Promise<Registration[]> {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
+      const fileType = this.detectFileType(file);
       
-      reader.onload = (e: any) => {
+      console.log(`Reading Excel file: ${file.name}, Type: ${fileType}, Size: ${file.size} bytes`);
+      this.lastImportWarnings = [];
+      if (fileType === 'unknown') {
+        reject(new ImportFormatError(['Chỉ nhận file Excel .xlsx hoặc .xls.'], file.name));
+        return;
+      }
+      
+      reader.onload = async (e: any) => {
         try {
           const data = new Uint8Array(e.target.result);
-          const workbook = XLSX.read(data, { type: 'array' });
+          
+          // Configure options for reading Excel files
+          // These options work for both .xls and .xlsx
+          const readOptions: XLSX.ParsingOptions = {
+            type: 'array',
+            cellDates: true,        // Parse dates as Date objects
+            cellNF: false,          // Don't parse number formats
+            cellStyles: false,      // Don't parse cell styles (faster)
+            sheetStubs: false,      // Skip empty sheets
+            dense: false,           // Use sparse array (better for large files)
+            raw: false              // Parse cell values (not raw strings)
+          };
+          
+          // For .xls files, add additional options if needed
+          if (fileType === 'xls') {
+            console.log('Detected Excel 97-2003 format (.xls), using compatibility mode');
+            // xlsx library handles .xls automatically, but we can add specific options
+            readOptions.cellText = false; // Don't parse text formatting
+          }
+          
+          const workbook = XLSX.read(data, readOptions);
+          
+          if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+            reject(new Error('File Excel không có sheet nào hoặc file bị lỗi'));
+            return;
+          }
+          
+          console.log(`Found ${workbook.SheetNames.length} sheet(s): ${workbook.SheetNames.join(', ')}`);
           
           // Get the first worksheet
           const firstSheetName = workbook.SheetNames[0];
           const worksheet = workbook.Sheets[firstSheetName];
           
-          // Convert to JSON
-          const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+          if (!worksheet) {
+            reject(new Error(`Không thể đọc sheet "${firstSheetName}" từ file Excel`));
+            return;
+          }
           
-          // Convert to Registration objects
-          const registrations = this.convertToRegistrations(jsonData);
+          // Convert to JSON with options that work for both formats
+          const jsonData = XLSX.utils.sheet_to_json(worksheet, { 
+            header: 1,
+            defval: '',           // Default value for empty cells
+            raw: false            // Parse values (convert dates, numbers, etc.)
+          });
+          
+          console.log(`Converted sheet "${firstSheetName}" to JSON: ${jsonData.length} rows`);
+          
+          // Nhận cột theo tiêu đề; dòng sai mẫu chỉ bị bỏ qua riêng dòng đó. Chỉ từ chối khi không đọc được người nào.
+          const validation = validateRegistrationSheet(jsonData as unknown[][]);
+          if (!validation.valid) {
+            reject(new ImportFormatError(validation.errors.map(e => `Sheet "${firstSheetName}": ${e}`), file.name));
+            return;
+          }
+          this.lastImportWarnings = validation.warnings;
+          
+          // Convert to Registration objects with database lookup
+          const registrations = await this.convertParsedRows(validation.rows);
           resolve(registrations);
-        } catch (error) {
-          reject(new Error('Error reading Excel file: ' + error));
+        } catch (error: any) {
+          const errorMessage = error?.message || String(error);
+          console.error('Error reading Excel file:', error);
+          reject(new Error(`Lỗi khi đọc file Excel (${fileType}): ${errorMessage}`));
         }
       };
       
-      reader.onerror = () => {
-        reject(new Error('Error reading file'));
+      reader.onerror = (error) => {
+        console.error('FileReader error:', error);
+        reject(new Error('Lỗi khi đọc file. Vui lòng kiểm tra file có bị hỏng không.'));
+      };
+      
+      // Read as ArrayBuffer to support both .xls and .xlsx
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
+  /**
+   * Read Excel file for HC collection - only read sheets "T7" and "CN"
+   * Supports both .xls (Excel 97-2003) and .xlsx (Excel 2007+) formats
+   * @param file - Excel file
+   * @returns Promise with array of Registration objects from both sheets
+   */
+  async readExcelFileHC(file: File): Promise<Registration[]> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      const fileType = this.detectFileType(file);
+      
+      console.log(`Reading Excel HC file: ${file.name}, Type: ${fileType}, Size: ${file.size} bytes`);
+      this.lastImportWarnings = [];
+      if (fileType === 'unknown') {
+        reject(new ImportFormatError(['Chỉ nhận file Excel .xlsx hoặc .xls.'], file.name));
+        return;
+      }
+      
+      reader.onload = async (e: any) => {
+        try {
+          const data = new Uint8Array(e.target.result);
+          
+          // Configure options for reading Excel files
+          const readOptions: XLSX.ParsingOptions = {
+            type: 'array',
+            cellDates: true,
+            cellNF: false,
+            cellStyles: false,
+            sheetStubs: false,
+            dense: false,
+            raw: false
+          };
+          
+          if (fileType === 'xls') {
+            console.log('Detected Excel 97-2003 format (.xls) for HC, using compatibility mode');
+            readOptions.cellText = false;
+          }
+          
+          const workbook = XLSX.read(data, readOptions);
+          
+          if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+            reject(new Error('File Excel không có sheet nào hoặc file bị lỗi'));
+            return;
+          }
+          
+          console.log(`Found ${workbook.SheetNames.length} sheet(s): ${workbook.SheetNames.join(', ')}`);
+          
+          const allRegistrations: Registration[] = [];
+          const sheetNamesToRead = ['T7', 'CN'];
+
+          // Đọc từng sheet T7/CN: dòng sai mẫu chỉ bỏ qua riêng dòng đó; sheet không đọc được người nào thì báo,
+          // nhưng sheet còn lại vẫn nhập. Chỉ từ chối cả file khi không sheet nào đọc được.
+          const formatErrors: string[] = [];
+          const warnings: string[] = [];
+          let foundSheet = false;
+          for (const sheetName of sheetNamesToRead) {
+            const worksheet = workbook.Sheets[sheetName];
+            if (!workbook.SheetNames.includes(sheetName) || !worksheet) {
+              console.warn(`Sheet "${sheetName}" not found in Excel file. Available sheets: ${workbook.SheetNames.join(', ')}`);
+              continue;
+            }
+            foundSheet = true;
+            const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '', raw: false }) as unknown[][];
+            const validation = validateRegistrationSheet(rows);
+            warnings.push(...validation.warnings.map(w => `Sheet "${sheetName}": ${w}`));
+            if (!validation.valid) {
+              formatErrors.push(...validation.errors.map(e => `Sheet "${sheetName}": ${e}`));
+              continue;
+            }
+
+            const registrations = await this.convertParsedRows(validation.rows);
+
+            // Update ngày đăng ký based on sheet name
+            // T7: today + 1 day
+            // CN: today + 2 days
+            const registrationDate = this.getRegistrationDateForSheet(sheetName);
+            registrations.forEach(reg => {
+              reg.ngayDangKy = registrationDate;
+            });
+
+            allRegistrations.push(...registrations);
+            console.log(`Read ${registrations.length} registrations from sheet "${sheetName}" with registration date: ${registrationDate}`);
+          }
+
+          if (foundSheet && allRegistrations.length === 0 && formatErrors.length > 0) {
+            reject(new ImportFormatError(formatErrors, file.name));
+            return;
+          }
+          this.lastImportWarnings = [...formatErrors, ...warnings];
+          
+          if (allRegistrations.length === 0) {
+            reject(new Error(`Không tìm thấy sheet T7 hoặc CN trong file Excel. Các sheet có sẵn: ${workbook.SheetNames.join(', ')}`));
+          } else {
+            console.log(`Total registrations from HC sheets: ${allRegistrations.length}`);
+            resolve(allRegistrations);
+          }
+        } catch (error: any) {
+          const errorMessage = error?.message || String(error);
+          console.error('Error reading Excel HC file:', error);
+          reject(new Error(`Lỗi khi đọc file Excel HC (${fileType}): ${errorMessage}`));
+        }
+      };
+      
+      reader.onerror = (error) => {
+        console.error('FileReader error:', error);
+        reject(new Error('Lỗi khi đọc file. Vui lòng kiểm tra file có bị hỏng không.'));
       };
       
       reader.readAsArrayBuffer(file);
@@ -48,69 +264,58 @@ export class ExcelService {
   }
 
   /**
-   * Convert Excel data to Registration objects
-   * @param data - Raw Excel data
-   * @returns Array of Registration objects
+   * Chuyển các dòng đã đọc và làm sạch (validateRegistrationSheet) thành Registration, tra tuyến theo trạm.
+   * Giờ trống thì dùng giờ phụ trội mặc định 15:45 – 19:00; "qua đêm" giữ nguyên là OVERNIGHT_END.
    */
-  private convertToRegistrations(data: any[]): Registration[] {
+  private async convertParsedRows(rows: ParsedRegistrationRow[]): Promise<Registration[]> {
     const registrations: Registration[] = [];
-    
-    // Find the header row (contains "Mã nhân viên")
-    let headerRowIndex = -1;
-    for (let i = 0; i < data.length; i++) {
-      const row = data[i];
-      if (row && row.length > 0) {
-        const rowString = row.join(' ').toLowerCase();
-        if (rowString.includes('mã nhân viên') || rowString.includes('stt')) {
-          headerRowIndex = i;
-          break;
-        }
-      }
-    }
-    
-    if (headerRowIndex === -1) {
-      console.warn('Header row not found, using default mapping');
-      headerRowIndex = 0;
-    }
-    
-    // Process data rows starting from the row after header
-    for (let i = headerRowIndex + 1; i < data.length; i++) {
-      const row = data[i];
-      
-      // Skip empty rows
-      if (!row || row.length === 0) continue;
-      
-      // Skip rows that don't have employee ID
-      if (!this.getStringValue(row[1])) continue;
-      
+    for (const row of rows) {
       try {
-        console.log(`Processing Excel row ${i}:`, row);
-        
-        const registration: Registration = {
-          id: i, // Temporary ID
-          maNhanVien: this.getStringValue(row[1]) || `NV${i.toString().padStart(3, '0')}`, // Cột B: Mã nhân viên
-          hoTen: this.getStringValue(row[2]) || '', // Cột C: Họ và tên
-          dienThoai: this.getStringValue(row[4]) || '', // Cột E: Điện thoại
-          phongBan: '', // Default empty for now
-          ngayDangKy: this.extractDateFromExcel(data) || new Date().toISOString().split('T')[0], // Extract from document title/date
-          loaiCa: this.extractShiftFromTime(this.getStringValue(row[7])) || 'PT-cc', // Cột H: Ca (extract from time)
-          thoiGianBatDau: this.extractTimeFromString(this.getStringValue(row[7])) || '15:45', // Cột H: Thời gian làm việc (Từ...)
-          thoiGianKetThuc: this.extractTimeFromString(this.getStringValue(row[8])) || '19:00', // Cột I: Thời gian làm việc (Đến...)
-          maTuyenXe: this.extractRouteFromStation(this.getStringValue(row[3])) || '', // Cột D: Trạm xe -> derive route
-          tramXe: this.getStringValue(row[3]) || '', // Cột D: Trạm xe
-          noiDungCongViec: this.getStringValue(row[5]) || '', // Cột F: Nội dung công việc
-          dangKyCom: false // Default false for overtime work
-        };
-        
-        console.log(`Converted registration ${i}:`, registration);
-        registrations.push(registration);
+        const thoiGianBatDau = row.tu || '15:45';
+        const thoiGianKetThuc = row.den || '19:00';
+        const maTuyenXe = await this.extractRouteFromStationWithDatabase(row.tramXe, row.hoTen);
+        registrations.push({
+          id: `excel_${row.rowIndex}`, // Temporary ID for Excel import
+          maNhanVien: row.maNhanVien || this.generateEmployeeId(row.hoTen, row.rowIndex),
+          hoTen: row.hoTen,
+          dienThoai: row.dienThoai,
+          phongBan: '',
+          ngayDangKy: this.getTodayVietnamDate(),
+          loaiCa: this.extractShiftFromTime(thoiGianBatDau) || 'PT-cc',
+          thoiGianBatDau,
+          thoiGianKetThuc,
+          maTuyenXe,
+          tramXe: row.tramXe,
+          noiDungCongViec: row.noiDungCongViec,
+          dangKyCom: row.dangKyCom
+        });
       } catch (error) {
-        console.warn(`Error processing row ${i}:`, error);
-        continue;
+        console.warn(`Error processing row ${row.rowIndex + 1}:`, error);
       }
     }
-    
+    console.log(`📊 Đọc file Excel: ${registrations.length} nhân viên, ${this.lastImportWarnings.length} cảnh báo/dòng bỏ qua`);
     return registrations;
+  }
+
+  /**
+   * Generate employee ID from name
+   * @param hoTen - Full name
+   * @param rowIndex - Row index for uniqueness
+   * @returns Generated employee ID
+   */
+  private generateEmployeeId(hoTen: string, rowIndex: number): string {
+    if (!hoTen) return `NV${rowIndex.toString().padStart(3, '0')}`;
+    
+    // Extract first name and last name
+    const nameParts = hoTen.trim().split(' ');
+    if (nameParts.length >= 2) {
+      const lastName = nameParts[nameParts.length - 1];
+      const firstName = nameParts[0];
+      return `${lastName.toUpperCase().substring(0, 3)}${firstName.toUpperCase().substring(0, 2)}${rowIndex.toString().padStart(3, '0')}`;
+    }
+    
+    // Fallback to simple generation
+    return `NV${rowIndex.toString().padStart(3, '0')}`;
   }
 
   /**
@@ -232,52 +437,174 @@ export class ExcelService {
    * @returns Formatted time string (HH:mm)
    */
   private extractTimeFromString(timeString: string): string {
-    if (!timeString) return '';
-    
-    // Look for time patterns like "15h45", "15:45", "15h 45"
-    const timeMatch = timeString.match(/(\d{1,2})[h:]\s*(\d{2})/);
-    if (timeMatch) {
-      const hours = timeMatch[1].padStart(2, '0');
-      const minutes = timeMatch[2];
-      return `${hours}:${minutes}`;
-    }
-    
-    // Look for standard time format
-    const standardTimeMatch = timeString.match(/(\d{1,2}):(\d{2})/);
-    if (standardTimeMatch) {
-      const hours = standardTimeMatch[1].padStart(2, '0');
-      const minutes = standardTimeMatch[2];
-      return `${hours}:${minutes}`;
-    }
-    
-    return '';
+    // Chỉ nhận giờ hợp lệ; số điện thoại hay ghi chú không được hiểu thành giờ (vd. 0918646042 → "42:00").
+    return parseTime(timeString);
   }
 
   /**
-   * Extract route from station name
+   * Extract route from station name using database lookup
+   * @param stationName - Station name from Excel
+   * @param hoTen - Employee full name
+   * @param quanLyNhanVien - Employee manager (optional)
+   * @returns Promise with route code
+   */
+  private async extractRouteFromStationWithDatabase(stationName: string, hoTen: string, quanLyNhanVien?: string): Promise<string> {
+    if (!stationName) return '';
+    
+    try {
+      console.log(`Looking up route for: Station="${stationName}", Name="${hoTen}", Manager="${quanLyNhanVien}"`);
+      
+      // First, try to find employee in database by name and station
+      const employees = await this.getEmployeesWithCache();
+      
+      // Try exact match first (name + station)
+      let matchingEmployee = employees.find(emp => 
+        emp.HoTen && emp.HoTen.toLowerCase().includes(hoTen.toLowerCase()) &&
+        emp.TramXe && emp.TramXe.toLowerCase().includes(stationName.toLowerCase())
+      );
+      
+      if (matchingEmployee && matchingEmployee.MaTuyenXe) {
+        console.log(`Found exact match: ${matchingEmployee.HoTen}, Route: ${matchingEmployee.MaTuyenXe}`);
+        return matchingEmployee.MaTuyenXe;
+      }
+      
+      // Try fuzzy match by name only (if station doesn't match exactly)
+      if (!matchingEmployee) {
+        matchingEmployee = employees.find(emp => 
+          emp.HoTen && this.isNameMatch(emp.HoTen, hoTen)
+        );
+        
+        if (matchingEmployee && matchingEmployee.MaTuyenXe) {
+          console.log(`Found fuzzy name match: ${matchingEmployee.HoTen}, Route: ${matchingEmployee.MaTuyenXe}`);
+          return matchingEmployee.MaTuyenXe;
+        }
+      }
+      
+      // Try to find by manager if provided
+      if (!matchingEmployee && quanLyNhanVien) {
+        const managerEmployees = employees.filter(emp => 
+          emp.HoTen && this.isNameMatch(emp.HoTen, quanLyNhanVien)
+        );
+        
+        if (managerEmployees.length > 0) {
+          // Get the most common route for this manager's team
+          const routeCounts: { [key: string]: number } = {};
+          managerEmployees.forEach(emp => {
+            if (emp.MaTuyenXe) {
+              routeCounts[emp.MaTuyenXe] = (routeCounts[emp.MaTuyenXe] || 0) + 1;
+            }
+          });
+          
+          const mostCommonRoute = Object.keys(routeCounts).reduce((a, b) => 
+            routeCounts[a] > routeCounts[b] ? a : b
+          );
+          
+          console.log(`Using most common route for manager "${quanLyNhanVien}": ${mostCommonRoute}`);
+          return mostCommonRoute;
+        }
+      }
+      
+      // Try to find by station only
+      const stationEmployees = employees.filter(emp => 
+        emp.TramXe && emp.TramXe.toLowerCase().includes(stationName.toLowerCase())
+      );
+      
+      if (stationEmployees.length > 0) {
+        // Get the most common route for this station
+        const routeCounts: { [key: string]: number } = {};
+        stationEmployees.forEach(emp => {
+          if (emp.MaTuyenXe) {
+            routeCounts[emp.MaTuyenXe] = (routeCounts[emp.MaTuyenXe] || 0) + 1;
+          }
+        });
+        
+        const mostCommonRoute = Object.keys(routeCounts).reduce((a, b) => 
+          routeCounts[a] > routeCounts[b] ? a : b
+        );
+        
+        console.log(`Using most common route for station "${stationName}": ${mostCommonRoute}`);
+        return mostCommonRoute;
+      }
+      
+      // Fallback to hardcoded mapping if no database match
+      console.log(`No database match found, using hardcoded mapping for station: ${stationName}`);
+      return this.extractRouteFromStationHardcoded(stationName);
+      
+    } catch (error) {
+      console.error('Error looking up route from database:', error);
+      // Fallback to hardcoded mapping on error
+      return this.extractRouteFromStationHardcoded(stationName);
+    }
+  }
+
+  /**
+   * Check if two names match (fuzzy matching)
+   * @param name1 - First name
+   * @param name2 - Second name
+   * @returns True if names match
+   */
+  private isNameMatch(name1: string, name2: string): boolean {
+    if (!name1 || !name2) return false;
+    
+    const cleanName1 = name1.toLowerCase().trim().replace(/\s+/g, ' ');
+    const cleanName2 = name2.toLowerCase().trim().replace(/\s+/g, ' ');
+    
+    // Exact match
+    if (cleanName1 === cleanName2) return true;
+    
+    // Check if one name contains the other
+    if (cleanName1.includes(cleanName2) || cleanName2.includes(cleanName1)) return true;
+    
+    // Check if last names match (split by space and compare last parts)
+    const parts1 = cleanName1.split(' ');
+    const parts2 = cleanName2.split(' ');
+    
+    if (parts1.length > 0 && parts2.length > 0) {
+      const lastName1 = parts1[parts1.length - 1];
+      const lastName2 = parts2[parts2.length - 1];
+      
+      if (lastName1 === lastName2 && lastName1.length > 2) {
+        return true;
+      }
+    }
+    
+    return false;
+  }
+
+  /**
+   * Extract route from station name using hardcoded mapping (fallback)
    * @param stationName - Station name from Excel
    * @returns Route code
    */
-  private extractRouteFromStation(stationName: string): string {
+  private extractRouteFromStationHardcoded(stationName: string): string {
     if (!stationName) return '';
     
     const station = stationName.toLowerCase();
     
     // Map stations to routes based on common patterns
     if (station.includes('tam hiệp') || station.includes('công viên')) {
-      return 'Tuyến 3 - Vòng xoay Tam Hiệp';
+      return 'T3';
     }
     if (station.includes('thủ đức') || station.includes('ngã 4')) {
-      return 'Tuyến 2 - Ngã 3 Vũng Tàu';
+      return 'T2';
     }
     if (station.includes('bv 7b') || station.includes('bệnh viện')) {
-      return 'Tuyến 4 - KCN Long Bình';
+      return 'T4';
     }
     if (station.includes('huỳnh văn lũy') || station.includes('metro')) {
-      return 'Tuyến 1 - KCN Biên Hòa 2';
+      return 'T1';
     }
     
     return stationName; // Return original if no mapping found
+  }
+
+  /**
+   * Extract route from station name (legacy method for backward compatibility)
+   * @param stationName - Station name from Excel
+   * @returns Route code
+   */
+  private extractRouteFromStation(stationName: string): string {
+    return this.extractRouteFromStationHardcoded(stationName);
   }
 
   /**
@@ -291,6 +618,10 @@ export class ExcelService {
     const dateStr = `Ngày ${today.getDate().toString().padStart(2, '0')} tháng ${(today.getMonth() + 1).toString().padStart(2, '0')} năm ${today.getFullYear()}`;
     
     const templateData = [
+      // Unit row
+      ['', 'Đơn vị: Xưởng Thiết Bị Điện', '', '', '', '', '', '', '', '', '', '', '', ''],
+      // Empty row
+      ['', '', '', '', '', '', '', '', '', '', '', '', '', ''],
       // Title row
       ['', '', '', '', '', '', '', '', '', 'PHIẾU BÁO LÀM THÊM GIỜ', '', '', '', ''],
       // Empty row
@@ -300,13 +631,15 @@ export class ExcelService {
       // Empty row
       ['', '', '', '', '', '', '', '', '', '', '', '', '', ''],
       // Header row
-      ['STT', 'Mã nhân viên', 'Họ và tên', 'Trạm xe', 'Điện thoại', 'Nội dung công việc', 'Ca', 'Thời gian làm việc', 'Thời gian làm việc', '', '', '', '', ''],
+      ['STT', 'Họ và tên', 'Trạm xe', 'Điện thoại', '', 'Thời gian làm việc', '', '', '', '', '', '', '', ''],
       // Sub-header row for time columns
-      ['', '', '', '', '', '', '', 'Từ...', 'Đến...', '', '', '', '', ''],
+      ['', '', '', '', '', 'Từ...', 'Đến...', '', '', '', '', '', '', ''],
       // Sample data
-      [1, 'THI00137', 'Lê Văn Thư', 'Trạm xe Công Viên Tam Hiệp', '0944286128', 'KTV', 'PT-cc', '15h45', '19h', '', '', '', '', ''],
-      [2, 'THI00156', 'Lê Thành Châu', 'Trạm xe Ngã 4 Thủ Đức', '0908262300', 'Quấn bối dây hạ', 'PT-cc', '15h45', '19h', '', '', '', '', ''],
-      [3, 'THI00174', 'Vũ Trung Sơn', 'Trạm xe BV 7B', '0963101461', 'Cắt giấy', 'PT-cc', '15h45', '19h', '', '', '', '', '']
+      [1, 'Trịnh Tấn Tài', 'Ngã 4 Vũng Tàu (Ajinomoto)', '0934445411', '', '15h45', '19h', '', '', '', '', '', '', ''],
+      [2, 'Nguyễn Mạnh Quân', 'Bà Chiểu', '0907891712', '', '15h45', '19h', '', '', '', '', '', '', ''],
+      [3, 'Nguyễn Hoài Hữu', 'Bà chiểu', '0832591880', '', '15h45', '19h', '', '', '', '', '', '', ''],
+      [4, 'Huỳnh Bảo Đại Phúc', 'bv 7B', '0976016771', '', '15h45', '19h', '', '', '', '', '', '', ''],
+      [5, 'Huỳnh Thanh Sơn', 'bv Đồng Nai', '0967888525', '', '15h45', '19h', '', '', '', '', '', '', '']
     ];
 
     const worksheet = XLSX.utils.aoa_to_sheet(templateData);
@@ -314,14 +647,14 @@ export class ExcelService {
     // Set column widths
     const colWidths = [
       { wch: 5 },   // STT
-      { wch: 12 },  // Mã nhân viên
       { wch: 20 },  // Họ và tên
-      { wch: 25 },  // Trạm xe
+      { wch: 30 },  // Trạm xe
       { wch: 12 },  // Điện thoại
-      { wch: 20 },  // Nội dung công việc
-      { wch: 8 },   // Ca
+      { wch: 10 },  // Empty
       { wch: 10 },  // Từ...
       { wch: 10 },  // Đến...
+      { wch: 10 },  // Empty
+      { wch: 10 },  // Empty
       { wch: 10 },  // Empty
       { wch: 10 },  // Empty
       { wch: 10 },  // Empty
@@ -330,9 +663,13 @@ export class ExcelService {
     ];
     worksheet['!cols'] = colWidths;
     
-    // Merge cells for title
+    // Merge cells for title and headers
     worksheet['!merges'] = [
-      { s: { r: 0, c: 9 }, e: { r: 0, c: 13 } } // Merge title cells
+      { s: { r: 0, c: 1 }, e: { r: 0, c: 2 } }, // Unit row
+      { s: { r: 2, c: 9 }, e: { r: 2, c: 13 } }, // Title row
+      { s: { r: 6, c: 5 }, e: { r: 6, c: 6 } }, // Time header
+      { s: { r: 7, c: 5 }, e: { r: 7, c: 5 } }, // From sub-header
+      { s: { r: 7, c: 6 }, e: { r: 7, c: 6 } }  // To sub-header
     ];
     
     const workbook = XLSX.utils.book_new();
@@ -344,35 +681,73 @@ export class ExcelService {
 
   /**
    * Read Excel file and convert to RouteDetail array
+   * Supports both .xls (Excel 97-2003) and .xlsx (Excel 2007+) formats
    * @param file - Excel file
    * @returns Promise with array of RouteDetail objects
    */
   async readRouteDetailExcelFile(file: File): Promise<RouteDetailCreate[]> {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
+      const fileType = this.detectFileType(file);
+      
+      console.log(`Reading RouteDetail Excel file: ${file.name}, Type: ${fileType}, Size: ${file.size} bytes`);
       
       reader.onload = (e: any) => {
         try {
           const data = new Uint8Array(e.target.result);
-          const workbook = XLSX.read(data, { type: 'array' });
+          
+          // Configure options for reading Excel files
+          const readOptions: XLSX.ParsingOptions = {
+            type: 'array',
+            cellDates: true,
+            cellNF: false,
+            cellStyles: false,
+            sheetStubs: false,
+            dense: false,
+            raw: false
+          };
+          
+          if (fileType === 'xls') {
+            console.log('Detected Excel 97-2003 format (.xls) for RouteDetail, using compatibility mode');
+            readOptions.cellText = false;
+          }
+          
+          const workbook = XLSX.read(data, readOptions);
+          
+          if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+            reject(new Error('File Excel không có sheet nào hoặc file bị lỗi'));
+            return;
+          }
           
           // Get the first worksheet
           const firstSheetName = workbook.SheetNames[0];
           const worksheet = workbook.Sheets[firstSheetName];
           
+          if (!worksheet) {
+            reject(new Error(`Không thể đọc sheet "${firstSheetName}" từ file Excel`));
+            return;
+          }
+          
           // Convert to JSON
-          const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+          const jsonData = XLSX.utils.sheet_to_json(worksheet, { 
+            header: 1,
+            defval: '',
+            raw: false
+          });
           
           // Convert to RouteDetail objects
           const routeDetails = this.convertToRouteDetails(jsonData);
           resolve(routeDetails);
-        } catch (error) {
-          reject(new Error('Error reading Excel file: ' + error));
+        } catch (error: any) {
+          const errorMessage = error?.message || String(error);
+          console.error('Error reading RouteDetail Excel file:', error);
+          reject(new Error(`Lỗi khi đọc file Excel (${fileType}): ${errorMessage}`));
         }
       };
       
-      reader.onerror = () => {
-        reject(new Error('Error reading file'));
+      reader.onerror = (error) => {
+        console.error('FileReader error:', error);
+        reject(new Error('Lỗi khi đọc file. Vui lòng kiểm tra file có bị hỏng không.'));
       };
       
       reader.readAsArrayBuffer(file);
@@ -483,5 +858,73 @@ export class ExcelService {
 
     const excelBuffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
     return new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  }
+
+  /**
+   * Get today's date in Vietnam timezone (YYYY-MM-DD format)
+   */
+  private getTodayVietnamDate(): string {
+    const today = new Date();
+    const vietnamDate = new Date(today.toLocaleString("en-US", {timeZone: "Asia/Ho_Chi_Minh"}));
+    return vietnamDate.toISOString().split('T')[0];
+  }
+
+  /**
+   * Get registration date based on sheet name for HC import
+   * T7: today + 1 day
+   * CN: today + 2 days
+   * @param sheetName - Sheet name (T7 or CN)
+   * @returns Registration date in YYYY-MM-DD format
+   */
+  private getRegistrationDateForSheet(sheetName: string): string {
+    const today = new Date();
+    const vietnamDate = new Date(today.toLocaleString("en-US", {timeZone: "Asia/Ho_Chi_Minh"}));
+    
+    let daysToAdd = 0;
+    if (sheetName === 'T7') {
+      daysToAdd = 1; // Thứ 7: hôm nay + 1 ngày
+    } else if (sheetName === 'CN') {
+      daysToAdd = 2; // Chủ nhật: hôm nay + 2 ngày
+    }
+    
+    // Add days
+    const registrationDate = new Date(vietnamDate);
+    registrationDate.setDate(registrationDate.getDate() + daysToAdd);
+    
+    // Format as YYYY-MM-DD
+    const year = registrationDate.getFullYear();
+    const month = String(registrationDate.getMonth() + 1).padStart(2, '0');
+    const day = String(registrationDate.getDate()).padStart(2, '0');
+    
+    return `${year}-${month}-${day}`;
+  }
+
+  /**
+   * Test method to demonstrate route lookup functionality
+   * @param stationName - Station name to test
+   * @param hoTen - Employee name to test
+   * @param quanLyNhanVien - Manager name to test (optional)
+   * @returns Promise with route lookup result
+   */
+  async testRouteLookup(stationName: string, hoTen: string, quanLyNhanVien?: string): Promise<{
+    stationName: string;
+    hoTen: string;
+    quanLyNhanVien?: string;
+    foundRoute: string;
+    lookupMethod: string;
+    timestamp: string;
+  }> {
+    const startTime = Date.now();
+    const foundRoute = await this.extractRouteFromStationWithDatabase(stationName, hoTen, quanLyNhanVien);
+    const endTime = Date.now();
+    
+    return {
+      stationName,
+      hoTen,
+      quanLyNhanVien,
+      foundRoute,
+      lookupMethod: foundRoute ? 'Database lookup' : 'Hardcoded fallback',
+      timestamp: new Date().toISOString()
+    };
   }
 }

@@ -1,0 +1,160 @@
+<div class="station-assignment-dialog">
+  <mat-toolbar color="primary" class="dialog-header">
+    <mat-icon>assignment</mat-icon>
+    <span class="dialog-title">Phân công tài xế và xe cho các trạm</span>
+    <span class="spacer"></span>
+    <button mat-icon-button (click)="onCancel()" matTooltip="Đóng">
+      <mat-icon>close</mat-icon>
+    </button>
+  </mat-toolbar>
+
+  <div class="dialog-content">
+    <!-- Summary Section -->
+    <div class="summary-section">
+      <mat-card class="summary-card">
+        <mat-card-header>
+          <mat-card-title>
+            <mat-icon>dashboard</mat-icon>
+            Tổng quan phân bổ xe
+          </mat-card-title>
+        </mat-card-header>
+        <mat-card-content>
+          <div class="summary-stats">
+            <div class="stat-item">
+              <mat-icon>route</mat-icon>
+              <span class="stat-label">Tổng số trạm:</span>
+              <span class="stat-value">{{ stationAssignments.length }}</span>
+            </div>
+            <div class="stat-item">
+              <mat-icon>directions_car</mat-icon>
+              <span class="stat-label">Tổng số xe:</span>
+              <span class="stat-value">{{ data.vehicles.length }}</span>
+            </div>
+            <div class="stat-item">
+              <mat-icon>event_seat</mat-icon>
+              <span class="stat-label">Tổng số nhân viên:</span>
+              <span class="stat-value">{{ getTotalEmployees() }}</span>
+            </div>
+            <div class="stat-item">
+              <mat-icon>check_circle</mat-icon>
+              <span class="stat-label">Trạm đã phân bổ:</span>
+              <span class="stat-value">{{ getAssignedStationsCount() }}/{{ stationAssignments.length }}</span>
+            </div>
+            <div class="stat-item">
+              <mat-icon>analytics</mat-icon>
+              <span class="stat-label">Phân bổ đồng đều:</span>
+              <span class="stat-value" [class.balanced]="isEmployeeDistributionBalanced()" [class.unbalanced]="!isEmployeeDistributionBalanced()">
+                {{ isEmployeeDistributionBalanced() ? 'Có' : 'Không' }}
+              </span>
+            </div>
+          </div>
+        </mat-card-content>
+      </mat-card>
+    </div>
+
+    <!-- Route Assignments -->
+    <div class="assignments-container">
+      <div *ngFor="let assignment of stationAssignments" 
+           class="assignment-card" 
+           [class.complete]="isAssignmentComplete(assignment.stationId)"
+           [class.incomplete]="!isAssignmentComplete(assignment.stationId)">
+        
+        <mat-card>
+          <mat-card-header>
+            <mat-card-title>
+              <mat-icon>route</mat-icon>
+              {{ assignment.stationName }}
+            </mat-card-title>
+            <div class="status-indicator">
+              <mat-icon *ngIf="isAssignmentComplete(assignment.stationId)" class="status-icon complete">check_circle</mat-icon>
+              <mat-icon *ngIf="!isAssignmentComplete(assignment.stationId)" class="status-icon incomplete">warning</mat-icon>
+            </div>
+          </mat-card-header>
+
+          <mat-card-content>
+            <div class="assignment-form">
+              <!-- Station Info -->
+              <div class="station-info">
+                <div class="info-item">
+                  <mat-icon>people</mat-icon>
+                  <span>Số nhân viên: {{ assignment.employeeCount }}</span>
+                </div>
+                <div class="info-item">
+                  <mat-icon>route</mat-icon>
+                  <span>Tuyến: {{ assignment.routeCode }}</span>
+                </div>
+                <div class="info-item">
+                  <mat-icon>percent</mat-icon>
+                  <span>Tỷ lệ: {{ getEmployeePercentage(assignment.employeeCount) }}%</span>
+                </div>
+                <div class="info-item">
+                  <mat-icon>directions_car</mat-icon>
+                  <span>Xe đề xuất: {{ getRecommendedVehicleType(assignment.employeeCount) }}</span>
+                </div>
+              </div>
+              
+              <!-- Vehicle Assignment Only -->
+              <div class="form-section">
+                <h4>
+                  <mat-icon>directions_car</mat-icon>
+                  Phân công xe
+                </h4>
+                <mat-form-field appearance="outline" class="full-width">
+                  <mat-label>Chọn xe</mat-label>
+                  <mat-select 
+                    [value]="assignment.assignedVehicle.vehicleId"
+                    (selectionChange)="onVehicleChange(assignment.stationId, $event.value)">
+                    <mat-option value="">-- Chọn xe --</mat-option>
+                    <mat-option *ngFor="let vehicle of getVehicleOptions()" [value]="vehicle.MaXe">
+                      {{ vehicle.BienSoXe }} - {{ vehicle.LoaiXe }}
+                    </mat-option>
+                  </mat-select>
+                </mat-form-field>
+                
+                <div *ngIf="assignment.assignedVehicle.vehicleId" class="selected-info">
+                  <mat-chip-set>
+                    <mat-chip>
+                      <mat-icon [innerHTML]="getVehicleTypeIcon(assignment.assignedVehicle.vehicleType)"></mat-icon>
+                      {{ assignment.assignedVehicle.licensePlate }}
+                    </mat-chip>
+                    <mat-chip>
+                      <mat-icon>event_seat</mat-icon>
+                      {{ assignment.assignedVehicle.capacity }} chỗ
+                    </mat-chip>
+                    <mat-chip>
+                      <mat-icon>category</mat-icon>
+                      {{ assignment.assignedVehicle.vehicleType }}
+                    </mat-chip>
+                  </mat-chip-set>
+                </div>
+              </div>
+            </div>
+          </mat-card-content>
+        </mat-card>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dialog Actions -->
+  <div class="dialog-actions">
+    <button mat-button (click)="onCancel()" [disabled]="isExporting">
+      <mat-icon>cancel</mat-icon>
+      Hủy
+    </button>
+    <button mat-button 
+            color="accent" 
+            (click)="onRedistributeVehicles()" 
+            [disabled]="isExporting">
+      <mat-icon>refresh</mat-icon>
+      Phân bổ lại xe
+    </button>
+    <button mat-raised-button 
+            color="primary" 
+            (click)="onExportPDF()" 
+            [disabled]="!canExport() || isExporting">
+      <mat-icon *ngIf="!isExporting">picture_as_pdf</mat-icon>
+      <mat-spinner *ngIf="isExporting" diameter="20"></mat-spinner>
+      {{ isExporting ? 'Đang xuất PDF...' : 'Xuất PDF' }}
+    </button>
+  </div>
+</div>
