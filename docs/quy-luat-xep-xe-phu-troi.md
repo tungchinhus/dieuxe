@@ -9,7 +9,7 @@ Tài liệu cộng dồn: mỗi ngày có phiếu đúng mới thì đối chi�
 | # | Quy luật | Nguồn |
 |---|---|---|
 | 1 | Người tự túc, ca qua đêm không lên xe đưa đón. | các phiếu cũ |
-| 2 | Tổng số người vừa một xe 16 chỗ (15 khách) thì gom một chuyến, kể cả khác hướng. Một xe chở nhiều hướng chỉ khi chở hết, không gom rồi cho người dư đi taxi. | xác nhận 30/11, 07/12 |
+| 2 | Tổng số người vừa một xe 16 chỗ (15 khách) thì gom một chuyến, nhưng chỉ khi cùng hướng hoặc các hướng gom được: hướng BV Đồng Nai – Đại Lộ (cụm B) không bao giờ chung xe với hướng HCM; hướng An Bình – Huỳnh Văn Lũy (C, D) gom được với một trong hai. Một xe chở nhiều hướng chỉ khi chở hết, không gom rồi cho người dư đi taxi. | xác nhận 30/11, sửa theo người xếp xe 07/12 |
 | 3 | Dùng ít xe nhất. Dư tối đa 6 người thì đi taxi, từ 7 người thì thêm xe. | xác nhận 30/11 |
 | 4 | Xe 29 chỗ (28 khách) được lấy khi nhờ nó bớt được xe. | 01/12 |
 | 5 | Xe 45 chỗ không tự lấy, kể cả gán cho tuyến; hết xe 16/29 chỗ thì in xe tạm "chưa gán xe". | 01/12, đối chiếu 07/12 |
@@ -97,7 +97,7 @@ Lỗi đã sửa ngày 07/12 (đối chiếu tự động lần đầu, 0/5 → 
 | HCM | 14 | Phước Tân 4, Long Bình Tân 1, Vũng Tàu 2, Ngã 3 An Bình 1, TH An Bình 1, Huỳnh Văn Lũy 1, RMK 1, Thủ Đức 1, Gò Vấp 2 |
 
 Ghi chú của người xếp xe (07/12): cùng hướng mới gom một xe; hôm nay có 3 hướng: BV Đồng Nai – Đại Lộ; Ngã 3 An Bình – Huỳnh Văn Lũy; HCM (Vũng Tàu, RMK, Thủ Đức). Gom hay không tùy số người từng hướng.
-Code xuất trước khi sửa: 1 xe 15 người gom cả 3 hướng + taxi 3 người Phước Tân.
+Code xuất trước khi sửa: 1 xe 15 người gom cả 3 hướng + taxi 3 người Phước Tân. Dữ liệu đăng ký trên web hôm đó có 15 người đi xe (thiếu Long Bình Tân 1, Gò Vấp 2 so với phiếu; 5 người tự túc), web gom cả 15 người lên một xe; nay tách xe Biên Hòa 4 người riêng.
 
 ## 4. Đối chiếu tự động hằng ngày
 

@@ -233,6 +233,9 @@ export class PhuTroiVehiclePackingService {
   ): PackingFleetVehicle[] {
     if (!riders.length) return [];
     const directions = new Set(riders.map(r => this.directionOfStation(r.tramXe || '')).filter(Boolean));
+    const classes = new Set(riders.map(r => PHU_TROI_STATIONS[this.sortService.stationRank(r.tramXe || '')]?.cls));
+    const hasZoneB = classes.has('B');
+    const hasHcm = classes.has('THU_DUC') || classes.has('BAC') || classes.has('NAM');
     let best: { score: number[]; subset: PackingFleetVehicle[] } | null = null;
     const visit = (start: number, subset: PackingFleetVehicle[], size: number) => {
       if (subset.length === size) {
@@ -243,6 +246,9 @@ export class PhuTroiVehiclePackingService {
         // Một xe chở nhiều hướng chỉ khi chở hết mọi người; không gom nhiều hướng rồi cho người dư đi taxi
         // (07/12: 18 người, 3 hướng → 2 xe 16 chỗ, không phải 1 xe + taxi 3 người).
         if (size === 1 && directions.size > 1 && capacity < riders.length) return;
+        // Hướng BV Đồng Nai – Đại Lộ (cụm B) và hướng HCM không bao giờ chung một xe, dù vừa 15 người; hướng An Bình –
+        // Huỳnh Văn Lũy (C, D) thì gom được với một trong hai (người xếp xe 07/12: "cùng hướng mới gom 1 xe").
+        if (size === 1 && hasZoneB && hasHcm) return;
         const covered = [...directions].filter(d => subset.some(v => v.routes?.some(code => code.startsWith(d!)))).length;
         const fits = capacity >= riders.length;
         const score = [
