@@ -35,7 +35,11 @@ export function buildDefaultVehicleAssignments(
   const available = vehicles
     .map(vehicle => ({ vehicle, plate: normalizePlate(vehicle.BienSoXe), capacity: passengerCapacityOf(vehicle.LoaiXe, vehicle.BienSoXe) }))
     .filter(({ vehicle, plate, capacity }) => {
-      if (!plate || !vehicle.LoaiXe || capacity < MIN_SHUTTLE_CAPACITY || seenPlates.has(plate)) return false;
+      // Xe 45 chỗ không tự gán cho tuyến nào: hết xe 16/29 chỗ thì tuyến dùng xe tạm "chưa gán xe" để người điều xe chọn
+      // (đối chiếu 01–04/12: có xe 45 chỗ trong danh mục thì code gộp cả Biên Hòa lên đó thay vì 2–3 xe 16 chỗ).
+      if (!plate || !vehicle.LoaiXe || capacity < MIN_SHUTTLE_CAPACITY || capacity > MAX_RESERVE_CAPACITY || seenPlates.has(plate)) {
+        return false;
+      }
       seenPlates.add(plate);
       return true;
     })

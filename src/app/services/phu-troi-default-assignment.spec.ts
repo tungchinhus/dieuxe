@@ -8,7 +8,7 @@ describe('Gán xe tự động khi xuất phiếu phụ trội', () => {
   });
   const route = (routeName: string) => ({ routeName, registrations: [{}] });
 
-  it('mỗi tuyến một xe khác nhau, xe 16 chỗ trước, bỏ taxi và tuyến tự túc', () => {
+  it('mỗi tuyến một xe khác nhau, xe 16 chỗ trước, bỏ taxi, xe 45 chỗ và tuyến tự túc', () => {
     const result = buildDefaultVehicleAssignments(
       [route('BH01'), route('TỰ TÚC'), route('HCM01'), route('BH03')],
       [
@@ -22,7 +22,6 @@ describe('Gán xe tự động khi xuất phiếu phụ trội', () => {
     expect(result.map(a => [a.routeCode, a.assignedVehicle.licensePlate])).toEqual([
       ['HCM01', '16C - 60B00003'],
       ['BH01', '16C - 60B00004'],
-      ['BH03', '45C - 60B00002'],
     ]);
   });
 

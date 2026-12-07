@@ -12,7 +12,8 @@ Tài liệu cộng dồn: mỗi ngày có phiếu đúng mới thì đối chi�
 | 2 | Tổng số người vừa một xe 16 chỗ (15 khách) thì gom một chuyến, kể cả khác hướng. | xác nhận 30/11 |
 | 3 | Dùng ít xe nhất. Dư tối đa 6 người thì đi taxi, từ 7 người thì thêm xe. | xác nhận 30/11 |
 | 4 | Xe 29 chỗ (28 khách) được lấy khi nhờ nó bớt được xe. | 01/12 |
-| 5 | Xe 45 chỗ không tự lấy làm xe dự bị. | 01/12 |
+| 5 | Xe 45 chỗ không tự lấy, kể cả gán cho tuyến; hết xe 16/29 chỗ thì in xe tạm "chưa gán xe". | 01/12, đối chiếu 07/12 |
+| 5b | Một xe lớn (29/45 chỗ), dù dự bị hay đã gán tuyến, không thay hai xe của hai hướng. | 30/11, đối chiếu 07/12 |
 | 6 | HCM01 ưu tiên xe 60F01800, BH01 ưu tiên xe 60B06121. Xe 29 chỗ ưu tiên 51B 32914. Tài xế lấy theo danh mục xe. | 30/11, 01/12 |
 
 ### Chia người
@@ -22,6 +23,10 @@ Tài liệu cộng dồn: mỗi ngày có phiếu đúng mới thì đối chi�
 | 7 | Ngày 2 xe: một xe đi HCM, một xe đi Biên Hòa. | 30/11 |
 | 8 | Trạm dùng chung (Phước Tân, Bến Gỗ, Long Bình Tân, Vũng Tàu) lấp ghế còn trống, nên trạm này có thể đi xe HCM. | 30/11, 01/12 |
 | 9 | Đông người thì chia theo cụm trạm: HCM, Cổng 11 → Đại Lộ, An Bình → Vincom, Hãng dầu → Bưu điện Tỉnh. Hai cụm ít người đi chung một xe. | các phiếu cũ, 01/12 |
+| 9b | Các cụm được chia cho xe theo thứ tự HCM → B → C → D, xe nhỏ trước, xe lớn sau: xe 29 chỗ về cụm C + D. | 01/12 |
+| 9c | Ngày 4 xe 16 chỗ: HCM, B (Cổng 11 → Đại Lộ), C (An Bình → Tân Mai), D (CC Thanh Bình, Huỳnh Văn Lũy) kèm Phước Tân và Vũng Tàu. | 02–04/12 |
+| 9d | Trạm linh động xếp theo thứ tự Long Bình Tân, Bến Gỗ, Vũng Tàu, Phước Tân. Long Bình Tân: xe 29 chỗ của cụm C; cụm C đi xe 16 chỗ thì xe HCM hoặc xe C, xe nào còn nhiều chỗ hơn (bằng thì HCM). Bến Gỗ: như Long Bình Tân khi cụm C đi xe 16 chỗ, không thì xe HCM nếu còn dư ghế. Vũng Tàu: xe HCM nếu vừa cả trạm, không thì xe D. Phước Tân: xe HCM nếu vừa, không thì xe còn nhiều chỗ nhất. | 30/11–04/12 |
+| 9e | Quá tải mà không trạm linh động nào chuyển nguyên được thì tách người dư từ trạm linh động đông nhất. | 02/12 |
 | 10 | Không đủ chỗ: chuyển người ở trạm dùng chung sang xe còn chỗ trước, cuối cùng người ở trạm gần công ty nhất đi taxi. | xác nhận 30/11 |
 
 ### Trình bày
@@ -36,7 +41,7 @@ Tài liệu cộng dồn: mỗi ngày có phiếu đúng mới thì đối chi�
 
 Cần phiếu thực tế để xác nhận hoặc sửa:
 
-- Khi có người đi cả hai hướng, một xe 29 chỗ không thay cho hai xe 16 chỗ.
+- 01/12 dùng xe 29 chỗ (3 xe) cho 58 người, còn 02–04/12 dùng 4 xe 16 chỗ cho 57 người. Đối chiếu đang coi xe có trên phiếu là xe có sẵn hôm đó; cần người dùng xác nhận 02–04/12 xe 29 chỗ có rảnh không.
 - Khi số xe bằng nhau (ví dụ 36 người), chọn hai xe 16 chỗ và taxi thay vì đổi sang xe 29 chỗ.
 - Khi nào dùng xe 45 chỗ.
 - Xe quen cho HCM02, HCM03, BH02 trở đi.
@@ -68,7 +73,26 @@ Lỗi đã sửa trong ngày:
 
 Người dùng xác nhận bản xuất đã đúng.
 
-## 4. Thêm một ngày mới
+### 02–04/12/2026: 57 người mỗi ngày, 4 xe 16 chỗ
+
+| Ngày | HCM | B | C | D + linh động |
+|---|---|---|---|---|
+| 02/12 | 12 + Long Bình Tân 2 | 12 + Phước Tân 2 | 13 + Bến Gỗ 1 | 6 + Phước Tân 5 + Vũng Tàu 4 |
+| 03/12 | 12 + Long Bình Tân 1 + Bến Gỗ 1 | 15 | 13 | 6 + Phước Tân 7 + Vũng Tàu 2 |
+| 04/12 | 14 + Bến Gỗ 1 | 12 | 13 + Long Bình Tân 2 | 5 + Phước Tân 7 + Vũng Tàu 3 |
+
+Lỗi đã sửa ngày 07/12 (đối chiếu tự động lần đầu, 0/5 → 5/5 ngày):
+
+- Code gán xe 45 chỗ cho tuyến rồi gộp cả Biên Hòa lên đó.
+- Một xe 29 chỗ đã gán tuyến chở cả hai hướng ngày 30/11.
+- Xe 29 chỗ gán cho tuyến BH01 thì cụm B lên xe 29 chỗ thay vì cụm C + D.
+- Trạm linh động ngày 4 xe 16 chỗ đi sai xe (quy luật 9c–9e).
+
+## 4. Đối chiếu tự động hằng ngày
+
+`node scripts/phu-troi-doi-chieu.mjs` đọc các "DS PHỤ TRỘI dd.mm.pdf" trong `datapdfs/` (rồi `DataSapXe/`, `D:\DataDieuXe`), lấy 5 ngày gần nhất, cho code xếp lại đúng danh sách người đó theo đường xuất Excel của app và so với PDF: đội xe, người trên từng xe, thứ tự đón. Kết quả có tên nhân viên nên nằm ở `exports/phu-troi-doi-chieu/` (đã gitignore). Đúng cả 5 ngày liên tiếp thì báo người dùng để deploy.
+
+## 5. Thêm một ngày mới
 
 1. Đọc phiếu đúng: `python scripts/phu-troi-pdf-parse.py <phiếu.pdf> <kết-quả.json>`.
 2. So với file web xuất cùng ngày: số xe, loại xe, người trên từng xe, thứ tự đón.

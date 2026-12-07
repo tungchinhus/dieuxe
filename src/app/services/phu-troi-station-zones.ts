@@ -77,32 +77,36 @@ export type PhuTroiFloatingTarget =
   | 'C'
   | 'C_BIG'
   | 'C_SMALL'
+  | 'HCM_OR_C_SMALL'
   | 'D'
   | 'D_SMALL';
 
 /**
- * Quy luật rút ra từ 19 ngày PDF (dò trên tất cả các ngày, giữ tháng 11 xe 16 chỗ khớp tuyệt đối):
- * - Bến Gỗ: xe HCM phía nam nếu đón xong vẫn còn ít nhất một ghế trống (12/11: HCM 13 + 2 sẽ đầy 15 → sang xe C),
+ * Quy luật rút ra từ 19 ngày PDF (dò trên tất cả các ngày, giữ tháng 11 xe 16 chỗ khớp tuyệt đối), bổ sung 01–04/12/2026:
+ * - Long Bình Tân (xếp trước): xe lớn (29/45 chỗ) của cụm C; ngày cụm C đi xe 16 chỗ (02–04/12, 4 xe 16 chỗ) thì lên
+ *   xe HCM phía nam hoặc xe cụm C, xe nào còn nhiều chỗ hơn (bằng nhau thì xe HCM); rồi xe cụm D, xe HCM phía nam.
+ * - Bến Gỗ: như Long Bình Tân khi cụm C đi xe 16 chỗ (02/12 sang xe C vì xe HCM chỉ còn 1 chỗ, 03–04/12 xe HCM);
+ *   không thì xe HCM phía nam nếu đón xong vẫn còn ít nhất một ghế trống (12/11: HCM 13 + 2 sẽ đầy 15 → sang xe C),
  *   không thì xe cụm C.
- * - Phước Tân: xe HCM phía nam nếu vừa nguyên trạm, không thì xe lớn (29/45 chỗ) của cụm B, rồi xe HCM bất kỳ.
- * - Vũng Tàu: xe cụm C.
- * - Long Bình Tân: xe lớn (29/45 chỗ) của cụm C; ngày toàn xe 16 chỗ thì xe cụm D, rồi xe HCM phía nam.
- * "Xe lớn" (_BIG) là xe trên 15 chỗ khách; _SPARE là đích chỉ nhận khi còn dư ghế sau khi đón. Không có chỗ nào vừa thì lên xe còn nhiều chỗ nhất
- * (sau đó phần quá tải chuyển sang xe khác hoặc taxi).
+ * - Vũng Tàu: xe HCM phía nam nếu vừa nguyên trạm (30/11, 01/12), không thì xe 16 chỗ của cụm D (02–04/12), rồi xe cụm C.
+ * - Phước Tân (xếp cuối): xe HCM phía nam nếu vừa nguyên trạm, không thì xe lớn (29/45 chỗ) của cụm B, rồi xe HCM bất kỳ;
+ *   không vừa đâu thì lên xe còn nhiều chỗ nhất (02–04/12: xe cụm D), phần quá tải tách sang xe khác (02/12: 2 người sang xe B).
+ * "Xe lớn" (_BIG) là xe trên 15 chỗ khách; _SPARE là đích chỉ nhận khi còn dư ghế sau khi đón; HCM_OR_C_SMALL chỉ có khi
+ * cụm C có xe 16 chỗ. Không có chỗ nào vừa thì lên xe còn nhiều chỗ nhất (sau đó phần quá tải chuyển sang xe khác hoặc taxi).
  */
 export const PHU_TROI_FLOATING_RULES: Readonly<Record<string, readonly PhuTroiFloatingTarget[]>> = {
-  'Ngã 3 Bến Gỗ': ['HCM_NAM_SPARE', 'C'],
+  'Ngã 3 Bến Gỗ': ['HCM_OR_C_SMALL', 'HCM_NAM_SPARE', 'C'],
   'Phước Tân (Cây xăng Toàn Dung)': ['HCM_NAM', 'B_BIG', 'HCM'],
-  'Ngã 4 Vũng Tàu (Ajinomoto)': ['C'],
-  'Ngã 3 Long Bình Tân': ['C_BIG', 'D', 'HCM_NAM'],
+  'Ngã 4 Vũng Tàu (Ajinomoto)': ['HCM_NAM', 'D_SMALL', 'C'],
+  'Ngã 3 Long Bình Tân': ['C_BIG', 'HCM_OR_C_SMALL', 'D', 'HCM_NAM'],
 };
 
 /** Thứ tự xếp các trạm linh động (trạm xếp trước chiếm chỗ trước). */
 export const PHU_TROI_FLOATING_ORDER: readonly string[] = [
-  'Ngã 3 Bến Gỗ',
-  'Phước Tân (Cây xăng Toàn Dung)',
-  'Ngã 4 Vũng Tàu (Ajinomoto)',
   'Ngã 3 Long Bình Tân',
+  'Ngã 3 Bến Gỗ',
+  'Ngã 4 Vũng Tàu (Ajinomoto)',
+  'Phước Tân (Cây xăng Toàn Dung)',
 ];
 
 /** Dư tối đa chừng này người (một taxi 7 chỗ) thì đi taxi, không thuê thêm xe. */

@@ -179,7 +179,9 @@ export class PhuTroiVehiclePackingService {
   /** Xếp người lên đội xe cho trước (xe thật trước, xe tạm optional ở cuối), chỉ dùng số xe cần thiết. Thiếu ghế thì đi taxi. */
   planForFleet<T extends SortableRegistration>(registrations: T[], vehicles: PackingFleetVehicle[]): VehicleLoad<T>[] {
     const riders = registrations.filter(r => !this.isSelfCommute(r));
-    const used = this.chooseVehicles(riders, vehicles);
+    // Xe nhỏ trước, xe lớn sau (giữ thứ tự tuyến giữa các xe cùng cỡ): các cụm được chia cho các xe liền nhau theo thứ tự
+    // HCM → B → C → D, nên xe lớn về cụm C/D như phiếu 01/12 (B đi xe 16 chỗ, C + D đi xe 29 chỗ), bất kể tuyến nào được gán xe lớn.
+    const used = this.chooseVehicles(riders, vehicles).slice().sort((a, b) => a.capacity - b.capacity);
     const { boarding, taxiRiders } = this.splitForTaxi(riders, used.reduce((n, v) => n + v.capacity, 0));
     const loads = this.assignByFleet(boarding, used);
     const usedCodes = new Set(used.flatMap(v => v.routes || []));
@@ -236,7 +238,8 @@ export class PhuTroiVehiclePackingService {
       if (subset.length === size) {
         const capacity = subset.reduce((n, v) => n + v.capacity, 0);
         if (capacity < riders.length - PHU_TROI_MAX_TAXI_OVERFLOW) return;
-        if (size === 1 && subset[0].reserve && directions.size > 1) return;
+        // Một xe lớn (dự bị hay đã gán tuyến) không thay hai xe của hai hướng (30/11: 24 người đi 2 xe 16 chỗ).
+        if (size === 1 && (subset[0].reserve || subset[0].capacity > DEFAULT_CAPACITY) && directions.size > 1) return;
         const covered = [...directions].filter(d => subset.some(v => v.routes?.some(code => code.startsWith(d!)))).length;
         const fits = capacity >= riders.length;
         const score = [
@@ -442,6 +445,10 @@ export class PhuTroiVehiclePackingService {
       : target === 'C' ? zoneVehicles[2]
       : target === 'C_BIG' ? zoneVehicles[2].filter(v => caps[v] > DEFAULT_CAPACITY)
       : target === 'C_SMALL' ? zoneVehicles[2].filter(v => caps[v] <= DEFAULT_CAPACITY)
+      : target === 'HCM_OR_C_SMALL'
+        ? zoneVehicles[2].some(v => caps[v] <= DEFAULT_CAPACITY)
+          ? [...zoneVehicles[0].slice(-1), ...zoneVehicles[2].filter(v => caps[v] <= DEFAULT_CAPACITY)]
+          : []
       : target === 'D_SMALL' ? zoneVehicles[3].filter(v => caps[v] <= DEFAULT_CAPACITY)
       : zoneVehicles[3];
     const floaterName = (group: T[]) => stations[rankOf(group)].name;
@@ -516,8 +523,9 @@ export class PhuTroiVehiclePackingService {
           const whole = floating.filter(g => g.length <= room(targets[0]));
           const enough = whole.filter(g => g.length >= excess).sort((a, b) => a.length - b.length)[0];
           const wholeGroup = enough ?? whole.sort((a, b) => b.length - a.length)[0];
-          // Không trạm nào chuyển nguyên được thì chỉ tách đúng số người dư.
-          const group = wholeGroup ?? floating[0];
+          // Không trạm nào chuyển nguyên được thì tách đúng số người dư từ trạm đông nhất
+          // (02/12: Phước Tân 7 tách 2 người sang xe B, Vũng Tàu 4 giữ nguyên).
+          const group = wholeGroup ?? [...floating].sort((a, b) => b.length - a.length)[0];
           move(vehicle, group, targets[0], wholeGroup ? group.length : Math.min(excess, group.length, room(targets[0])));
           continue;
         }
