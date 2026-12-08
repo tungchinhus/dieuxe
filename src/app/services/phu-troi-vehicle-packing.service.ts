@@ -485,7 +485,66 @@ export class PhuTroiVehiclePackingService {
       return index < 0 ? PHU_TROI_FLOATING_ORDER.length : index;
     };
     const floaters = by('LINH_DONG').sort((a, b) => floaterOrder(a) - floaterOrder(b));
+    const placed = new Set<T[]>();
+    // Ngày 4 xe 16 chỗ (HCM, B, C, D mỗi cụm một xe): người xếp xe chọn cả nhóm trạm Long Bình Tân / Bến Gỗ / Vũng Tàu
+    // lên xe HCM sao cho xe HCM đầy nhất mà vẫn chừa 1 ghế (14/15), các trạm còn lại sang xe C/D; chỉ lấp đủ 15 khi
+    // không thì có người dư (02–04/12, 08/12). Ngang nhau thì ưu tiên trạm xếp trước trong PHU_TROI_FLOATING_ORDER.
+    const hcmCar = zoneVehicles[0].length === 1 ? zoneVehicles[0][0] : -1;
+    const [cCar] = zoneVehicles[2];
+    const [dCar] = zoneVehicles[3];
+    const small = (v: number) => caps[v] <= DEFAULT_CAPACITY;
+    const fourSmall =
+      !twoWay && hcmCar >= 0 && zoneVehicles[2].length === 1 && zoneVehicles[3].length === 1 &&
+      small(hcmCar) && small(cCar) && small(dCar) &&
+      new Set([hcmCar, cCar, dCar]).size === 3 && !zoneVehicles[1].some(v => v === hcmCar || v === cCar || v === dCar);
+    if (fourSmall) {
+      const sharedNames = ['Ngã 3 Long Bình Tân', 'Ngã 3 Bến Gỗ', 'Ngã 4 Vũng Tàu (Ajinomoto)'];
+      const shared = floaters.filter(g => sharedNames.includes(floaterName(g)));
+      const phuocTan = floaters.filter(g => floaterName(g) === 'Phước Tân (Cây xăng Toàn Dung)');
+      const isVungTau = (g: T[]) => floaterName(g) === 'Ngã 4 Vũng Tàu (Ajinomoto)';
+      const realCars = vehicles.map((_, i) => i).filter(i => !vehicles[i].optional);
+      const simulate = (onHcm: T[][]) => {
+        const load = vehicles.map((_, v) => size(perVehicle[v]));
+        const plan: [number, T[]][] = [];
+        const put = (v: number, g: T[]) => {
+          load[v] += g.length;
+          plan.push([v, g]);
+        };
+        const left = (v: number) => caps[v] - load[v];
+        const best = (g: T[], cands: number[]) => cands.filter(v => left(v) >= g.length).sort((a, b) => left(b) - left(a) || a - b)[0];
+        const most = (cands = realCars) => cands.slice().sort((a, b) => left(b) - left(a) || a - b)[0];
+        onHcm.forEach(g => put(hcmCar, g));
+        const rest = shared.filter(g => !onHcm.includes(g));
+        // Vũng Tàu không lên xe HCM thì đi xe D (cùng Phước Tân), rồi xe C.
+        // Trạm linh động không lên xe cụm B (khác hướng): không vừa thì tính là dư người.
+        rest.filter(isVungTau).forEach(g => put(best(g, [dCar]) ?? best(g, [cCar]) ?? most([dCar, cCar]), g));
+        // Phước Tân: xe HCM nếu vừa, xe lớn cụm B, không thì xe còn nhiều chỗ nhất (phần dư bước 4 tách đi).
+        const bigB = zoneVehicles[1].filter(v => caps[v] > DEFAULT_CAPACITY);
+        phuocTan.forEach(g => put(best(g, [hcmCar]) ?? best(g, bigB) ?? most(), g));
+        // Long Bình Tân / Bến Gỗ không lên xe HCM: xe C hoặc D, xe nào còn nhiều chỗ hơn.
+        rest.filter(g => !isVungTau(g)).forEach(g => put(best(g, [cCar, dCar]) ?? most([cCar, dCar]), g));
+        const over = load.reduce((n, l, v) => n + Math.max(0, l - caps[v]), 0);
+        return { plan, over, hcmLoad: load[hcmCar] };
+      };
+      let pick: { plan: [number, T[]][]; score: number[] } | undefined;
+      for (let mask = 0; mask < 1 << shared.length; mask++) {
+        const onHcm = shared.filter((_, i) => mask & (1 << i));
+        // Trạm chọn lên xe HCM phải vừa nguyên trạm (02/12: Vũng Tàu 4 không vừa thì đi xe D, Phước Tân dư sang xe B).
+        if (mask && size(perVehicle[hcmCar]) + size(onHcm) > caps[hcmCar]) continue;
+        const { plan, over, hcmLoad } = simulate(onHcm);
+        // Ưu tiên trạm xếp trước: bit cao cho trạm đứng đầu thứ tự.
+        const priority = shared.reduce((n, _, i) => n + (mask & (1 << i) ? 1 << (shared.length - 1 - i) : 0), 0);
+        const score = [over, hcmLoad > caps[hcmCar] - 1 ? 1 : 0, -hcmLoad, -priority];
+        const diff = pick ? score.findIndex((s, i) => s !== pick!.score[i]) : -1;
+        if (!pick || (diff >= 0 && score[diff] < pick.score[diff])) pick = { plan, score };
+      }
+      for (const [v, g] of pick!.plan) {
+        add(v, g);
+        placed.add(g);
+      }
+    }
     for (const group of floaters) {
+      if (placed.has(group)) continue;
       let chosen: number | undefined;
       // Ngày 2 xe: trạm linh động lên xe HCM trước, hết chỗ mới sang xe Biên Hòa.
       if (twoWay) chosen = fit(group, zoneVehicles[0]) ?? fit(group, zoneVehicles[1]);

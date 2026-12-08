@@ -27,6 +27,7 @@ Tài liệu cộng dồn: mỗi ngày có phiếu đúng mới thì đối chi�
 | 9b | Các cụm được chia cho xe theo thứ tự HCM → B → C → D, xe nhỏ trước, xe lớn sau: xe 29 chỗ về cụm C + D. | 01/12 |
 | 9c | Ngày 4 xe 16 chỗ: HCM, B (Cổng 11 → Đại Lộ), C (An Bình → Tân Mai), D (CC Thanh Bình, Huỳnh Văn Lũy) kèm Phước Tân và Vũng Tàu. | 02–04/12 |
 | 9d | Trạm linh động xếp theo thứ tự Long Bình Tân, Bến Gỗ, Vũng Tàu, Phước Tân. Long Bình Tân: xe 29 chỗ của cụm C; cụm C đi xe 16 chỗ thì xe HCM hoặc xe C, xe nào còn nhiều chỗ hơn (bằng thì HCM). Bến Gỗ: như Long Bình Tân khi cụm C đi xe 16 chỗ, không thì xe HCM nếu còn dư ghế. Vũng Tàu: xe HCM nếu vừa cả trạm, không thì xe D. Phước Tân: xe HCM nếu vừa, không thì xe còn nhiều chỗ nhất. | 30/11–04/12 |
+| 9d' | Ngày 4 xe 16 chỗ (HCM, B, C, D mỗi cụm một xe) thay cho 9d với Long Bình Tân, Bến Gỗ, Vũng Tàu: chọn các trạm (nguyên trạm) lên xe HCM sao cho xe HCM đầy nhất mà vẫn chừa 1 ghế (tối đa 14); chỉ lấp đủ 15 khi không thì có người dư. Ngang nhau thì ưu tiên trạm xếp trước (Long Bình Tân, Bến Gỗ, Vũng Tàu). Trạm không lên xe HCM: Vũng Tàu đi xe D rồi xe C; Phước Tân như 9d; Long Bình Tân, Bến Gỗ đi xe C hoặc D, xe nào còn nhiều chỗ hơn; không bao giờ sang xe cụm B. | 02–04/12, 08/12 |
 | 9e | Quá tải mà không trạm linh động nào chuyển nguyên được thì tách người dư từ trạm linh động đông nhất. | 02/12 |
 | 10 | Không đủ chỗ: chuyển người ở trạm dùng chung sang xe còn chỗ trước, cuối cùng người ở trạm gần công ty nhất đi taxi. | xác nhận 30/11 |
 
@@ -99,6 +100,17 @@ Lỗi đã sửa ngày 07/12 (đối chiếu tự động lần đầu, 0/5 → 
 
 Ghi chú của người xếp xe (07/12): cùng hướng mới gom một xe; hôm nay có 3 hướng: BV Đồng Nai – Đại Lộ; Ngã 3 An Bình – Huỳnh Văn Lũy; HCM (Vũng Tàu, RMK, Thủ Đức). Gom hay không tùy số người từng hướng.
 Code xuất trước khi sửa: 1 xe 15 người gom cả 3 hướng + taxi 3 người Phước Tân. Dữ liệu đăng ký trên web hôm đó có 15 người đi xe (thiếu Long Bình Tân 1, Gò Vấp 2 so với phiếu; 5 người tự túc), web gom cả 15 người lên một xe; nay tách xe Biên Hòa 4 người riêng.
+
+### 08/12/2026: 54 người, 4 xe 16 chỗ
+
+| Xe | Số người | Trạm theo thứ tự đón (số người) |
+|---|---|---|
+| HCM | 14 | Bến Gỗ 1, Vũng Tàu 3, Thủ Đức 2, RMK 2, Hàng Xanh 1, Đinh Tiên Hoàng 1, Bà Chiểu 1, Gò Vấp 3 |
+| B | 14 | Cổng 11 1, Tam Hiệp 3, BV Đồng Nai 3, Hoa Sen 2, BV 7B 3, Tâm Hồng Phước 1, Đại Lộ 1 |
+| D | 13 | Phước Tân 6, Long Bình Tân 2, CC Thanh Bình 1, Huỳnh Văn Lũy 4 |
+| C | 13 | An Bình 2, TH An Bình 5, Bình Đa 1, Trần Quốc Toản 1, Long Quang Tự 3, Tân Mai 1 |
+
+Code trước khi sửa cho Long Bình Tân lên xe HCM (xếp trước, xe HCM còn nhiều chỗ nhất), nên Vũng Tàu không còn chỗ, sang xe D. Người xếp xe lấy Bến Gỗ + Vũng Tàu cho xe HCM đủ 14, Long Bình Tân sang xe D. Rút ra quy luật 9d' (khớp lại cả 02–04/12).
 
 ## 4. Đối chiếu tự động hằng ngày
 
