@@ -223,6 +223,23 @@ describe('Xếp xe phụ trội (phu-troi-vehicle-packing)', () => {
     expect(loads[3]).toEqual({ [PHUOC_TAN]: 7, [VUNG_TAU]: 3, 'Chung cư Thanh Bình': 1, [HVL]: 4 });
   });
 
+  it('08/12: xe HCM lấy Bến Gỗ + Vũng Tàu cho đủ 14, Long Bình Tân sang xe D', () => {
+    const loads = plan(
+      people(
+        ['Ngã 4 Thủ Đức', 2], ['RMK', 2], ['Hàng Xanh (Gần Văn Thánh)', 1], ['Đinh Tiên Hoàng-ĐBP', 1], ['Bà Chiểu', 1],
+        ['Chợ Gò Vấp', 3], [LONG_BINH_TAN, 2], [BEN_GO, 1], [PHUOC_TAN, 6], [VUNG_TAU, 3], ['Chung cư Thanh Bình', 1], [HVL, 4],
+        ['Cổng 11 (Cây xăng Thành Thái Thịnh)', 1], ['Công viên Tam Hiệp', 3], ['BV Đồng Nai', 3], ['Nhà trẻ Hoa Sen', 2],
+        ['BV 7B', 3], ['BV Tâm Hồng Phước', 1], ['Giáo xứ Đại Lộ', 1], ...cumC
+      )
+    );
+
+    expect(loads.map(total)).toEqual([14, 14, 13, 13]);
+    expect(loads[0][BEN_GO]).toBe(1);
+    expect(loads[0][VUNG_TAU]).toBe(3);
+    expect(loads[2]).toEqual(Object.fromEntries(cumC));
+    expect(loads[3]).toEqual({ [PHUOC_TAN]: 6, [LONG_BINH_TAN]: 2, 'Chung cư Thanh Bình': 1, [HVL]: 4 });
+  });
+
   it('xe lớn gán tuyến đứng đâu trong đội xe thì vẫn về cụm C + D (01/12)', () => {
     const xe29: PackingFleetVehicle = { plate: 'XE29', routes: ['BH01'], capacity: 28 };
     const loads = packing.planForFleet(day0112(), [fleet('HCM01')[0], xe29, fleet('BH02')[0]]);
