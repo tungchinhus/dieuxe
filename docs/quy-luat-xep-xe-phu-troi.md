@@ -11,7 +11,7 @@ Tài liệu cộng dồn: mỗi ngày có phiếu đúng mới thì đối chi�
 | 1 | Người tự túc, ca qua đêm không lên xe đưa đón. | các phiếu cũ |
 | 2 | Tổng số người vừa một xe 16 chỗ (15 khách) thì gom một chuyến, nhưng chỉ khi cùng hướng hoặc các hướng gom được: hướng BV Đồng Nai – Đại Lộ (cụm B) không bao giờ chung xe với hướng HCM; hướng An Bình – Huỳnh Văn Lũy (C, D) gom được với một trong hai. Một xe chở nhiều hướng chỉ khi chở hết, không gom rồi cho người dư đi taxi. | xác nhận 30/11, sửa theo người xếp xe 07/12 |
 | 3 | Dùng ít xe nhất. Dư tối đa 6 người thì đi taxi, từ 7 người thì thêm xe. | xác nhận 30/11 |
-| 4 | Xe 29 chỗ (28 khách) được lấy khi nhờ nó bớt được xe. | 01/12 |
+| 4 | Chọn đội xe rẻ nhất, không phải ít xe nhất: thuê một xe 29 chỗ đắt hơn hai xe 16 chỗ, nên đủ xe 16 chỗ thì tách ra các xe 16 chỗ (vd. 26 người đi 2 xe 16 chỗ, không dồn lên một xe 29 chỗ). Xe 29 chỗ chỉ lấy khi không đủ xe 16 chỗ (01/12: có 3 xe 16 chỗ cho 58 người → 16 + 16 + 29). Chi phí so sánh trong code: xe 7 chỗ công ty 0,5; xe 16 chỗ 1; xe 29 chỗ 2,2; xe 45 chỗ 3,5. | 01/12, người dùng 08/12 |
 | 5 | Xe 45 chỗ không tự lấy, kể cả gán cho tuyến; hết xe 16/29 chỗ thì in xe tạm "chưa gán xe". | 01/12, đối chiếu 07/12 |
 | 5b | Một xe lớn (29/45 chỗ), dù dự bị hay đã gán tuyến, không thay hai xe của hai hướng. | 30/11, đối chiếu 07/12 |
 | 5c | Xe 7 chỗ của công ty (6 khách, không phải taxi) là xe dự bị nhỏ: cùng số xe thì chọn đội xe có tổng sức chứa vừa nhất, nên hướng ít người (≤ 6) đi xe 7 chỗ thay vì xe 16 chỗ thứ hai. | 07/12 |

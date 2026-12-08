@@ -72,6 +72,14 @@ export function taxiSeatsOf(passengerCount: number): 4 | 7 {
   return passengerCount < 4 ? 4 : 7;
 }
 
+/**
+ * Chi phí tương đối một chuyến theo sức chứa khách (xe 16 chỗ = 1). Xe 29 chỗ đắt hơn hai xe 16 chỗ (người dùng 08/12),
+ * xe 7 chỗ của công ty rẻ hơn xe 16 chỗ. Chỉ dùng để so sánh các cách chọn xe, không phải giá thật.
+ */
+export function rentalCostOf(capacity: number): number {
+  return capacity <= 6 ? 0.5 : capacity <= 15 ? 1 : capacity <= 28 ? 2.2 : 3.5;
+}
+
 /** Sức chứa hành khách theo loại xe (trừ ghế tài xế): 16 chỗ → 15, 29 chỗ → 28, 45 chỗ → 44. */
 export function passengerCapacityOf(vehicleType: string | undefined, plate: string): number {
   const type = (vehicleType || '').toLowerCase();
@@ -257,6 +265,9 @@ export class PhuTroiVehiclePackingService {
         // thay vì xe 16 chỗ thứ hai), rồi đủ hướng theo mã tuyến, rồi ít xe dự bị.
         const score = [
           subset.filter(v => v.optional).length,
+          // Chi phí thuê: xe 29 chỗ đắt hơn hai xe 16 chỗ (người dùng 08/12: 26 người tách 2 xe 16 chỗ thay vì 1 xe 29
+          // chỗ), nên chỉ lấy xe lớn khi không đủ xe 16 chỗ (01/12). Xe 7 chỗ của công ty rẻ hơn xe 16 chỗ.
+          subset.reduce((n, v) => n + rentalCostOf(v.capacity), 0),
           fits ? 0 : 1,
           fits ? capacity : -capacity,
           -covered,
@@ -268,7 +279,8 @@ export class PhuTroiVehiclePackingService {
       }
       for (let i = start; i < vehicles.length; i++) visit(i + 1, [...subset, vehicles[i]], size);
     };
-    for (let size = 1; size <= vehicles.length && !best; size++) visit(0, [], size);
+    // Xét mọi số xe (không dừng ở số xe ít nhất): ít xe hơn chưa chắc rẻ hơn.
+    for (let size = 1; size <= vehicles.length; size++) visit(0, [], size);
     return best ? (best as { subset: PackingFleetVehicle[] }).subset : vehicles;
   }
 

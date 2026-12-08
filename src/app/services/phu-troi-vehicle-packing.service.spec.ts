@@ -142,8 +142,8 @@ describe('Xếp xe phụ trội (phu-troi-vehicle-packing)', () => {
     );
   const reserve29: PackingFleetVehicle = { plate: 'XE29', routes: [], capacity: 28, reserve: true };
 
-  it('01/12: xe 29 chỗ giúp đi 3 xe thay vì 4 xe 16 chỗ', () => {
-    const loads = packing.planForFleet(day0112(), [...fleet('HCM01', 'BH01', 'BH02', 'BH03'), reserve29]);
+  it('01/12: chỉ có 3 xe 16 chỗ thì lấy xe 29 chỗ thay cho xe 16 chỗ thứ tư', () => {
+    const loads = packing.planForFleet(day0112(), [...fleet('HCM01', 'BH01', 'BH02'), reserve29]);
 
     expect(loads.map(l => [l.plateDisplay, l.routeLabel, l.registrations.length])).toEqual([
       ['HCM01', 'HCM01', 15], ['BH01', 'BH01', 15], ['XE29', 'BH02', 28],
@@ -161,6 +161,24 @@ describe('Xếp xe phụ trội (phu-troi-vehicle-packing)', () => {
       PHUOC_TAN, LONG_BINH_TAN, 'Ngã 3 An Bình', 'Trường Tiểu học An Bình', 'UBND P.Bình Đa', 'Đầu đường Trần Quốc Toản',
       'Chùa Long Quang Tự', 'Cổng chào Tân Mai', 'Chung cư Thanh Bình', 'Ngã 3 Huỳnh Văn Lũy (đối diện Metro)',
     ]);
+  });
+
+  it('đủ xe 16 chỗ thì không thuê xe 29 chỗ: hai xe 16 chỗ rẻ hơn một xe 29 chỗ (người dùng 08/12)', () => {
+    const loads = packing.planForFleet(day0112(), [...fleet('HCM01', 'BH01', 'BH02', 'BH03'), reserve29]);
+
+    expect(loads.some(l => l.plateDisplay === 'XE29')).toBeFalse();
+    expect(loads.filter(l => !l.isTaxi).length).toBe(4);
+    expect(loads.flatMap(l => l.registrations).length).toBe(58);
+    loads.forEach(l => expect(l.registrations.length).toBeLessThanOrEqual(15));
+  });
+
+  it('26 người một hướng: hai xe 16 chỗ, không dồn lên xe 29 chỗ', () => {
+    const riders = people(['Ngã 3 An Bình', 4], ['Trường Tiểu học An Bình', 8], ['Chùa Long Quang Tự', 6], ['Cổng chào Tân Mai', 2],
+      ['Chung cư Thanh Bình', 1], ['Ngã 3 Huỳnh Văn Lũy (đối diện Metro)', 5]);
+    const loads = packing.planForFleet(riders, [...fleet('BH01', 'BH02'), { plate: 'XE29', routes: ['BH03'], capacity: 28 }]);
+
+    expect(loads.map(l => l.plateDisplay)).toEqual(['BH01', 'BH02']);
+    expect(loads.flatMap(l => l.registrations).length).toBe(26);
   });
 
   // Ngày 4 xe 16 chỗ (02–04/12/2026): HCM | B | C | D + Phước Tân + Vũng Tàu; Long Bình Tân, Bến Gỗ lên xe HCM hoặc C.
