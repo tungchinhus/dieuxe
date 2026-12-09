@@ -10,6 +10,7 @@ import { MatListModule } from '@angular/material/list';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDividerModule } from '@angular/material/divider';
+import { MatDialog } from '@angular/material/dialog';
 import { SidenavService } from './services/sidenav.service';
 import { AuthService } from './services/auth.service';
 import { MigrationService } from './services/migration.service';
@@ -45,8 +46,16 @@ export class App implements OnInit, OnDestroy {
   constructor(
     public sidenavService: SidenavService,
     private authService: AuthService,
-    private migrationService: MigrationService
+    private migrationService: MigrationService,
+    private dialog: MatDialog
   ) {}
+
+  /** Mở hộp nhập khóa API Gemini của người dùng (lưu trong trình duyệt). */
+  openAiKeySettings(): void {
+    import('./components/ai-key-settings/ai-key-settings.dialog').then(m => {
+      this.dialog.open(m.AiKeySettingsDialog, { width: '460px' });
+    });
+  }
 
   ngOnInit(): void {
     // Run migration on app startup

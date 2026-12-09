@@ -43,6 +43,8 @@ Thumbs.db
 
 # local secrets
 .env
+# Khóa Gemini mặc định cho admin (chạy ng serve đọc được, KHÔNG commit)
+/public/ai-default.local.json
 
 # Dữ liệu nhân viên (PDF/Excel phụ trội, kết quả đối chiếu): không commit
 /datapdfs/

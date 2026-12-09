@@ -99,6 +99,65 @@ export function nhanDangY(text: string): NhanDangY {
   return { loai, quyLuatLienQuan: [...quyLuat], ngayViDu: [...ngay] };
 }
 
+/** Người dùng đang HỎI về quy luật (không phải ghi ý mới). */
+export type YDinhHoi = { kieu: 'tat-ca' } | { kieu: 'cu-the'; so: string[] };
+
+const TU_HOI_CHUNG =
+  /\b(la gi|hien tai|hien hanh|dang ap dung|liet ke|cho (toi |minh )?xem|xem lai|hien thi|tom tat|nhung gi|gom nhung|co nhung|tat ca|toan bo|danh sach)\b/;
+const TU_HOI_CU_THE = /\b(la gi|giai thich|noi gi|nghia la|the nao|ra sao|cho (toi |minh )?xem|xem)\b|\?\s*$/;
+
+/**
+ * Nhận ra câu hỏi xem quy luật, để trả lời ngay bằng danh sách quy luật thật (không đoán, không cần AI):
+ * - "quy luật sắp xe hiện tại là gì" → tất cả;  - "luật 9d là gì" → riêng luật đó.
+ * Câu có từ chốt ("chốt", "từ nay"...) hoặc không có từ hỏi thì không tính là câu hỏi.
+ */
+export function yDinhHoiQuyLuat(text: string): YDinhHoi | null {
+  const t = boDau(text);
+  if (TU_CHOT.test(t)) return null;
+  const so = [...t.matchAll(/(?:quy luat|luat|#)\s*(?:so\s*)?(\d{1,2}[a-e]?'?)/g)].map(m => m[1]);
+  if (so.length && TU_HOI_CU_THE.test(t)) return { kieu: 'cu-the', so: [...new Set(so)] };
+  if (/\b(quy luat|luat)\b/.test(t) && TU_HOI_CHUNG.test(t)) return { kieu: 'tat-ca' };
+  return null;
+}
+
+const MO_TA_NHOM: Record<string, string> = {
+  'Chọn xe': 'dùng xe nào, bao nhiêu xe',
+  'Chia người': 'ai đi xe nào, trạm nào ghép với trạm nào',
+  'Trình bày': 'cách in phiếu Excel và PDF',
+};
+
+const CHU_GIAI = [
+  'Chú giải:',
+  '• Xe 16 chỗ chở 15 khách, xe 29 chỗ chở 28, xe 45 chỗ chở 44. Dư tối đa 6 người thì đi taxi.',
+  '• Cụm B = Cổng 11 → Giáo xứ Đại Lộ; cụm C = Ngã 3 An Bình → Tân Mai; cụm D = CC Thanh Bình, Huỳnh Văn Lũy (luật 9c).',
+  '• Trạm linh động = Phước Tân, Bến Gỗ, Long Bình Tân, Vũng Tàu: ghép vào xe nào còn chỗ (luật 8, 9d).',
+];
+
+/** Trình bày quy luật cho người sắp xe: gom theo nhóm, mỗi luật một dòng, kèm chú giải từ ngữ. */
+export function trinhBayQuyLuat(quyLuat: QuyLuatHienHanh[], hoi: YDinhHoi): string {
+  if (!quyLuat.length) {
+    return 'Tôi chưa tải được danh sách quy luật hiện hành (kiểm tra server trợ lý đã chạy chưa: npm run dev:tro-ly).';
+  }
+  if (hoi.kieu === 'cu-the') {
+    const dong: string[] = [];
+    for (const so of hoi.so) {
+      const q = quyLuat.find(x => x.so.toLowerCase() === so.toLowerCase());
+      dong.push(q ? `Luật ${q.so} (${q.nhom}): ${q.noiDung}\nNguồn: ${q.nguon}` : `Không có luật số ${so} trong danh sách hiện hành.`);
+    }
+    dong.push('Gõ "quy luật hiện tại là gì" để xem tất cả, hoặc gõ ý mới nếu muốn đề xuất sửa.');
+    return dong.join('\n\n');
+  }
+  const nhom: string[] = [];
+  for (const q of quyLuat) if (!nhom.includes(q.nhom)) nhom.push(q.nhom);
+  const out: string[] = [`Quy luật xếp xe phụ trội đang áp dụng (${quyLuat.length} luật):`];
+  for (const n of nhom) {
+    out.push('', `■ ${n.toUpperCase()}${MO_TA_NHOM[n] ? ' — ' + MO_TA_NHOM[n] : ''}`);
+    for (const q of quyLuat.filter(x => x.nhom === n)) out.push(`• Luật ${q.so}: ${q.noiDung}`);
+  }
+  out.push('', ...CHU_GIAI, '', 'Gõ "luật 9d là gì" để xem một luật, hoặc gõ ý mới nếu muốn đề xuất sửa.');
+  return out.join('\n');
+}
+
 /** Tạo một ghi nhận mới. Loại "chot" vẫn tạo ở trạng thái moi: chốt là một bước bấm xác nhận riêng. */
 export function taoGhiNhan(
   noiDung: string,

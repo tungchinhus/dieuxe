@@ -1,5 +1,5 @@
 <button class="fab" mat-fab (click)="toggle()" matTooltip="Trợ lý sắp xe: ghi ý tưởng, chốt quy luật" matTooltipPosition="left">
-  <mat-icon>{{ mo() ? 'close' : 'forum' }}</mat-icon>
+  <mat-icon>{{ mo() ? 'close' : 'smart_toy' }}</mat-icon>
   @if (!mo() && soChoQuyet() > 0) {
     <span class="badge">{{ soChoQuyet() }}</span>
   }
@@ -12,8 +12,15 @@
         <div class="title">Trợ lý sắp xe</div>
         <div class="sub">Ghi ý tưởng, đề xuất và chốt quy luật xếp xe phụ trội</div>
         @if (cheDoLocal) {<div class="sub local">Bản thử local: lưu vào DataSapXe\ChatBotGhiNhan</div>}
+        <div class="sub">{{ coKhoa() ? 'Gemini: đang bật' : 'Gemini: chưa có khóa, bấm chìa khóa để nhập' }}</div>
       </div>
-      <button mat-icon-button (click)="toggle()" aria-label="Đóng"><mat-icon>close</mat-icon></button>
+      <div class="head-actions">
+        <button mat-icon-button (click)="moKhoaGemini()" aria-label="Khóa API Gemini"
+                [matTooltip]="coKhoa() ? 'Khóa Gemini: đã có (bấm để đổi hoặc xóa)' : 'Nhập khóa API Gemini'">
+          <mat-icon>{{ coKhoa() ? 'key' : 'vpn_key' }}</mat-icon>
+        </button>
+        <button mat-icon-button (click)="toggle()" aria-label="Đóng"><mat-icon>close</mat-icon></button>
+      </div>
     </header>
 
     <nav class="tabs">
@@ -39,6 +46,9 @@
               </div>
             </div>
           }
+          @if (dangNghi()) {
+            <div class="row"><div class="bubble"><div class="text typing">Đang hỏi Gemini...</div></div></div>
+          }
         </div>
 
         @if (choLuu(); as c) {
@@ -59,7 +69,7 @@
         <div class="input-area">
           <textarea [(ngModel)]="nhap" (keydown)="onKeydown($event)" rows="2"
                     placeholder="Gõ ý tưởng hoặc quy luật... (Enter để gửi, Shift+Enter xuống dòng)"></textarea>
-          <button mat-icon-button (click)="gui()" [disabled]="!nhap.trim()" aria-label="Gửi"><mat-icon>send</mat-icon></button>
+          <button mat-icon-button (click)="gui()" [disabled]="!nhap.trim() || dangNghi()" aria-label="Gửi"><mat-icon>send</mat-icon></button>
         </div>
       }
 

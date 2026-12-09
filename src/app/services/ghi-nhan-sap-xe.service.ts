@@ -119,7 +119,13 @@ export class GhiNhanSapXeService {
     } catch {
       throw new Error('Server trợ lý local chưa chạy (chạy: npm run dev:tro-ly)');
     }
-    if (!res.ok) throw new Error(data?.loi ?? `Lỗi ${res.status}`);
+    // Proxy của ng serve trả 500/502/504 (không kèm {loi}) khi server lưu ghi nhận ở cổng 4320 chưa chạy.
+    if (!res.ok) {
+      if (!data?.loi && [500, 502, 503, 504].includes(res.status)) {
+        throw new Error('Server lưu ghi nhận (cổng 4320) chưa chạy. Chạy: npm run dev:tro-ly');
+      }
+      throw new Error(data?.loi ?? `Lỗi ${res.status}`);
+    }
     return data as T;
   }
 

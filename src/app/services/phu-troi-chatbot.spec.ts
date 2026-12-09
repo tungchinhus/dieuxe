@@ -7,6 +7,8 @@ import {
   nhanDangY,
   phanHoiBot,
   taoGhiNhan,
+  trinhBayQuyLuat,
+  yDinhHoiQuyLuat,
 } from './phu-troi-chatbot';
 
 describe('Trợ lý sắp xe phụ trội (phu-troi-chatbot)', () => {
@@ -117,5 +119,51 @@ describe('Trợ lý sắp xe phụ trội (phu-troi-chatbot)', () => {
     const md = ghiNhanSangMarkdown([a, b], LUC);
     expect(md.indexOf('b1')).toBeLessThan(md.indexOf('a1'));
     expect(md).toContain('Đã chốt, chờ áp dụng vào code (1)');
+  });
+});
+
+describe('Hỏi về quy luật (yDinhHoiQuyLuat, trinhBayQuyLuat)', () => {
+  const QL = [
+    { so: '4', nhom: 'Chọn xe', noiDung: 'Chọn đội xe rẻ nhất.', nguon: '08/12' },
+    { so: '9d', nhom: 'Chia người', noiDung: 'Trạm linh động xếp theo thứ tự.', nguon: '30/11' },
+    { so: '11', nhom: 'Trình bày', noiDung: 'Đón theo thứ tự trạm.', nguon: '30/11' },
+  ];
+
+  it('hỏi chung về quy luật hiện tại thì xem tất cả', () => {
+    expect(yDinhHoiQuyLuat('quy luật sắp xe hiện tại là gì')).toEqual({ kieu: 'tat-ca' });
+    expect(yDinhHoiQuyLuat('Liệt kê các quy luật đang áp dụng')).toEqual({ kieu: 'tat-ca' });
+    expect(yDinhHoiQuyLuat('cho tôi xem luật xếp xe')).toEqual({ kieu: 'tat-ca' });
+  });
+
+  it('hỏi một luật cụ thể', () => {
+    expect(yDinhHoiQuyLuat('luật 9d là gì?')).toEqual({ kieu: 'cu-the', so: ['9d'] });
+    expect(yDinhHoiQuyLuat('giải thích giúp luật 4 và luật 11')).toEqual({ kieu: 'cu-the', so: ['4', '11'] });
+  });
+
+  it('đề xuất hay chốt thì không phải câu hỏi, dù có nhắc số luật', () => {
+    expect(yDinhHoiQuyLuat('Phước Tân nên đi xe HCM (luật 9d)')).toBeNull();
+    expect(yDinhHoiQuyLuat('Chốt: quy luật hiện tại giữ nguyên từ nay')).toBeNull();
+    expect(yDinhHoiQuyLuat('ngày 3 xe thì xe 29 chỗ về cụm C')).toBeNull();
+  });
+
+  it('liệt kê theo nhóm, mỗi luật một dòng, có chú giải', () => {
+    const t = trinhBayQuyLuat(QL, { kieu: 'tat-ca' });
+    expect(t).toContain('(3 luật)');
+    expect(t).toContain('■ CHỌN XE — dùng xe nào, bao nhiêu xe');
+    expect(t).toContain('• Luật 9d: Trạm linh động xếp theo thứ tự.');
+    expect(t.indexOf('■ CHỌN XE')).toBeLessThan(t.indexOf('■ CHIA NGƯỜI'));
+    expect(t).toContain('Chú giải:');
+    expect(t).toContain('Cụm B = Cổng 11');
+  });
+
+  it('một luật: nêu nhóm và nguồn; luật không có thì báo rõ', () => {
+    const t = trinhBayQuyLuat(QL, { kieu: 'cu-the', so: ['9d', '99'] });
+    expect(t).toContain('Luật 9d (Chia người): Trạm linh động xếp theo thứ tự.');
+    expect(t).toContain('Nguồn: 30/11');
+    expect(t).toContain('Không có luật số 99');
+  });
+
+  it('chưa tải được danh sách thì nói rõ', () => {
+    expect(trinhBayQuyLuat([], { kieu: 'tat-ca' })).toContain('chưa tải được');
   });
 });

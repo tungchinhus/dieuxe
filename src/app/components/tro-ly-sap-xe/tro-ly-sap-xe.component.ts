@@ -4,9 +4,13 @@ import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { MatDialog } from '@angular/material/dialog';
 import { Subscription } from 'rxjs';
 import { AuthService } from '../../services/auth.service';
 import { GhiNhanSapXeService } from '../../services/ghi-nhan-sap-xe.service';
+import { AiKeySettingsService } from '../../services/ai-key-settings.service';
+import { TroLyAiService } from '../../services/tro-ly-ai.service';
+import { cauHuongDan, gopNhanDang } from '../../services/phu-troi-chatbot-ai';
 import {
   GhiNhanSapXe,
   LoaiGhiNhan,
@@ -17,6 +21,8 @@ import {
   TrangThaiGhiNhan,
   nhanDangY,
   phanHoiBot,
+  trinhBayQuyLuat,
+  yDinhHoiQuyLuat,
 } from '../../services/phu-troi-chatbot';
 
 interface TinNhan {
@@ -29,7 +35,9 @@ type Tab = 'chat' | 'ghi-nhan' | 'quy-luat';
 
 /**
  * Trợ lý sắp xe: người sắp xe gõ ý tưởng, đề xuất, chốt quy luật xếp xe phụ trội.
- * Không gọi AI (không có khoá trong web); nhận dạng bằng từ khoá ở phu-troi-chatbot.ts.
+ * Nhận dạng ý bằng từ khoá (phu-troi-chatbot.ts). Khi người dùng đã nhập khóa Gemini
+ * (menu tài khoản → "Khóa API Gemini") thì Gemini giúp hiểu ý và đối chiếu quy luật
+ * (phu-troi-chatbot-ai.ts); chưa có khóa hoặc Gemini lỗi thì dùng từ khoá. Lưu và chốt luôn do người bấm.
  */
 @Component({
   selector: 'app-tro-ly-sap-xe',
@@ -43,6 +51,9 @@ export class TroLySapXeComponent implements AfterViewChecked, OnDestroy {
 
   private auth = inject(AuthService);
   private service = inject(GhiNhanSapXeService);
+  private aiKey = inject(AiKeySettingsService);
+  private ai = inject(TroLyAiService);
+  private dialog = inject(MatDialog);
   private sub?: Subscription;
   private daKhoiDong = false;
   private soTinDaCuon = 0;
@@ -53,6 +64,9 @@ export class TroLySapXeComponent implements AfterViewChecked, OnDestroy {
   readonly cheDoLocal = !!this.service.cheDoLocal;
 
   mo = signal(false);
+  /** Đã có khóa Gemini trên trình duyệt này (cập nhật sau khi đóng hộp nhập khóa). */
+  coKhoa = signal(this.aiKey.hasKey());
+  dangNghi = signal(false);
   tab = signal<Tab>('chat');
   tinNhan = signal<TinNhan[]>([
     {
@@ -84,6 +98,8 @@ export class TroLySapXeComponent implements AfterViewChecked, OnDestroy {
 
   toggle(): void {
     this.mo.update(v => !v);
+    // Vai trò và khóa mặc định của admin chỉ biết sau khi đăng nhập xong, nên đọc lại mỗi lần mở.
+    if (this.mo()) this.coKhoa.set(this.aiKey.hasKey());
     if (this.mo() && !this.daKhoiDong) this.khoiDong();
   }
 
@@ -102,12 +118,58 @@ export class TroLySapXeComponent implements AfterViewChecked, OnDestroy {
 
   gui(): void {
     const text = this.nhap.trim();
-    if (!text) return;
+    if (!text || this.dangNghi()) return;
     this.nhap = '';
     const nhan = nhanDangY(text);
     this.them('nguoi', text);
+    // Hỏi xem quy luật: trả lời ngay bằng danh sách thật, không cần Gemini, không đòi lưu.
+    const hoi = yDinhHoiQuyLuat(text);
+    if (hoi) {
+      this.them('bot', trinhBayQuyLuat(this.quyLuat(), hoi));
+      return;
+    }
+    this.coKhoa.set(this.aiKey.hasKey());
+    if (this.coKhoa()) {
+      void this.guiVoiGemini(text, nhan);
+      return;
+    }
     this.them('bot', phanHoiBot(nhan, this.quyLuat()));
     this.choLuu.set({ noiDung: text, nhan, loai: nhan.loai });
+  }
+
+  /** Gemini hiểu ý; lỗi bất kỳ thì quay về nhận dạng từ khoá để không mất ý người dùng. */
+  private async guiVoiGemini(text: string, tuKhoa: NhanDangY): Promise<void> {
+    this.dangNghi.set(true);
+    try {
+      const ai = await this.ai.phanTich(text, this.quyLuat());
+      if (ai.loai === 'hoi') {
+        this.them('bot', ai.traLoi);
+        return;
+      }
+      const nhan = gopNhanDang(tuKhoa, ai);
+      this.them('bot', `${ai.traLoi}
+
+${cauHuongDan(nhan.loai)}`);
+      this.choLuu.set({ noiDung: text, nhan, loai: nhan.loai });
+    } catch (e: any) {
+      this.them(
+        'bot',
+        `${phanHoiBot(tuKhoa, this.quyLuat())}
+(Gemini chưa trả lời được: ${e?.message ?? e}. Tạm dùng nhận dạng theo từ khoá.)`,
+      );
+      this.choLuu.set({ noiDung: text, nhan: tuKhoa, loai: tuKhoa.loai });
+    } finally {
+      this.dangNghi.set(false);
+    }
+  }
+
+  moKhoaGemini(): void {
+    import('../ai-key-settings/ai-key-settings.dialog').then(m => {
+      this.dialog
+        .open(m.AiKeySettingsDialog, { width: '460px' })
+        .afterClosed()
+        .subscribe(() => this.coKhoa.set(this.aiKey.hasKey()));
+    });
   }
 
   doiLoai(loai: LoaiGhiNhan): void {
