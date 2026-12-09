@@ -7,7 +7,7 @@ Task chỉ chạy khi app Claude đang mở và máy thức; lỡ giờ thì ch�
 
 Trả lời bằng tiếng Việt. Làm việc trong thư mục D:\projects\dieuxe (repo GitHub tungchinhus/dieuxe, PUBLIC). Không đụng thư mục khác.
 
-Mục tiêu: mỗi ngày đối chiếu phiếu PDF xếp tay "DS PHỤ TRỘI dd.mm.pdf" (đã chốt, là kết quả đúng; người dùng để ở D:\projects\dieuxe\datapdfs) với phiếu Excel do code local xuất ra, cho 5 ngày gần nhất. Lệch thì sửa code cho khớp và học quy luật. Khi đúng 5 ngày liên tiếp thì TỰ merge PR sửa code và build + deploy lên dieuxe.web.app (người dùng yêu cầu ngày 07/12/2026), theo đúng điều kiện ở bước 4. Ngoài bước 4 không merge, không deploy.
+Mục tiêu: mỗi ngày đối chiếu phiếu PDF xếp tay "DS PHỤ TRỘI dd.mm.pdf" (đã chốt, là kết quả đúng; người dùng để ở D:\projects\dieuxe\DataSapXe\DSPT từ 09/12/2026; trước đó ở datapdfs) với phiếu Excel do code local xuất ra, cho 5 ngày gần nhất. Lệch thì sửa code cho khớp và học quy luật. Khi đúng 5 ngày liên tiếp thì TỰ merge PR sửa code và build + deploy lên dieuxe.web.app (người dùng yêu cầu ngày 07/12/2026), theo đúng điều kiện ở bước 4. Ngoài bước 4 không merge, không deploy.
 
 Tiêu chí chấm (người dùng chốt 07/12/2026): một ngày ĐÚNG khi đúng người trên từng xe (đúng tuyến, chia nhóm đúng quy luật của người xếp xe) và đúng số xe. Biển số, tài xế, loại xe và thứ tự đón là dữ liệu tạm: khác PDF thì chỉ ghi chú, KHÔNG sửa code vì chúng. Script đã chấm theo tiêu chí này (mục "Chỗ lệch" = phải sửa; "Khác PDF nhưng không tính lỗi" = bỏ qua).
 

@@ -114,7 +114,7 @@ Code trước khi sửa cho Long Bình Tân lên xe HCM (xếp trước, xe HCM 
 
 ## 4. Đối chiếu tự động hằng ngày
 
-`node scripts/phu-troi-doi-chieu.mjs` đọc các "DS PHỤ TRỘI dd.mm.pdf" trong `datapdfs/` (rồi `DataSapXe/`, `D:\DataDieuXe`), lấy 5 ngày gần nhất, cho code xếp lại đúng danh sách người đó theo đường xuất Excel của app và so với PDF. Một ngày **ĐÚNG** khi đúng người trên từng xe (đúng tuyến, chia nhóm đúng quy luật) và đúng số xe. Biển số, tài xế, loại xe và thứ tự đón là dữ liệu tạm, khác PDF chỉ ghi vào mục "Khác PDF nhưng không tính lỗi" (người dùng chốt 07/12/2026). Kết quả có tên nhân viên nên nằm ở `exports/phu-troi-doi-chieu/` (đã gitignore). Đúng cả 5 ngày liên tiếp thì báo người dùng để deploy.
+`node scripts/phu-troi-doi-chieu.mjs` đọc các "DS PHỤ TRỘI dd.mm.pdf" trong `DataSapXe/DSPT/` (nơi để phiếu người sắp xe đã chốt, từ 09/12/2026; rồi `datapdfs/` chỗ cũ, `DataSapXe/`, `D:\DataDieuXe`), lấy 5 ngày gần nhất, cho code xếp lại đúng danh sách người đó theo đường xuất Excel của app và so với PDF. Một ngày **ĐÚNG** khi đúng người trên từng xe (đúng tuyến, chia nhóm đúng quy luật) và đúng số xe. Biển số, tài xế, loại xe và thứ tự đón là dữ liệu tạm, khác PDF chỉ ghi vào mục "Khác PDF nhưng không tính lỗi" (người dùng chốt 07/12/2026). Kết quả có tên nhân viên nên nằm ở `exports/phu-troi-doi-chieu/` (đã gitignore). Đúng cả 5 ngày liên tiếp thì báo người dùng để deploy.
 
 ## 5. Thêm một ngày mới
 

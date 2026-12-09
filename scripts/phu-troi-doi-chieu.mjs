@@ -1,5 +1,5 @@
 // Đóng gói scripts/phu-troi-doi-chieu.ts bằng esbuild rồi chạy (tham số chuyển nguyên).
-//   node scripts/phu-troi-doi-chieu.mjs [--days 5] [--dirs "datapdfs;D:\\DataDieuXe"]
+//   node scripts/phu-troi-doi-chieu.mjs [--days 5] [--dirs "DataSapXe/DSPT;D:\\DataDieuXe"]
 import { build } from 'esbuild';
 import { spawnSync } from 'child_process';
 import { mkdtempSync } from 'fs';
