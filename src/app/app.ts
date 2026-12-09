@@ -1,4 +1,4 @@
-import { Component, signal, OnInit, OnDestroy } from '@angular/core';
+import { Component, signal, OnInit, OnDestroy, isDevMode } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterOutlet, RouterModule } from '@angular/router';
 import { MatToolbarModule } from '@angular/material/toolbar';
@@ -38,6 +38,8 @@ import { Subject, takeUntil } from 'rxjs';
 })
 export class App implements OnInit, OnDestroy {
   isAuthenticated = false;
+  /** Trợ lý sắp xe chỉ bật ở bản dev local (ng serve); bản Firebase giữ nguyên như cũ. */
+  readonly troLySapXe = isDevMode();
   private destroy$ = new Subject<void>();
 
   constructor(
