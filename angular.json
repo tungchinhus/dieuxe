@@ -65,7 +65,8 @@
               "buildTarget": "dieuxe-fe:build:production"
             },
             "development": {
-              "buildTarget": "dieuxe-fe:build:development"
+              "buildTarget": "dieuxe-fe:build:development",
+              "proxyConfig": "proxy.conf.json"
             }
           },
           "defaultConfiguration": "development"

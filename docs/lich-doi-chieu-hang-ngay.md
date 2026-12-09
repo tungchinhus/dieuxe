@@ -20,7 +20,7 @@ Quy tắc bắt buộc:
 
 Các bước:
 1. `git status`; nếu không ở nhánh feat/phu-troi-doi-chieu-hang-ngay thì `git switch` sang (thay đổi chưa commit của người dùng đi theo, không stash/xoá). Đọc docs/quy-luat-xep-xe-phu-troi.md.
-1b. Quy luật người sắp xe chốt qua trợ lý: chạy `node scripts/phu-troi-chatbot.mjs dong-bo`, đọc `DataSapXe/ChatBotGhiNhan/cho-ap-dung.json`. Mỗi mục: áp vào code/test/docs như bước 3b–3e (nguồn "trợ lý dd/mm", không ghi tên người), commit cùng nhánh; xong thì `node scripts/phu-troi-chatbot.mjs da-ap-dung <mã> --ghi-chu "<quy luật số, PR>"`. Mục mâu thuẫn với phiếu PDF hoặc không rõ: không áp dụng, ghi [CHỜ DUYỆT]. Lệnh dong-bo lỗi (token, mạng): ghi lại trong thông báo, làm tiếp bước 2. Bảng quy luật trong docs đổi thì chạy `node scripts/phu-troi-chatbot.mjs quy-luat` và commit `public/quy-luat-phu-troi.json`.
+1b. Quy luật người sắp xe chốt qua trợ lý: đọc `DataSapXe/ChatBotGhiNhan/cho-ap-dung.json` (server trợ lý local ghi thẳng vào đây). Mỗi mục: áp vào code/test/docs như bước 3b–3e (nguồn "trợ lý dd/mm", không ghi tên người), commit cùng nhánh; xong thì `node scripts/phu-troi-chatbot.mjs da-ap-dung <mã> --ghi-chu "<quy luật số, PR>"`. Mục mâu thuẫn với phiếu hoặc không rõ: không áp dụng, ghi [CHỜ DUYỆT]. Bảng quy luật trong docs đổi thì chạy `node scripts/phu-troi-chatbot.mjs quy-luat` và commit `public/quy-luat-phu-troi.json`.
 2. Chạy `$env:PYTHONIOENCODING='utf-8'; node scripts/phu-troi-doi-chieu.mjs`. Báo cáo: exports/phu-troi-doi-chieu/<ngày>.md và last.json (mục "Trạm từng xe" so PDF, Excel code, và code với đúng đội xe PDF).
 3. Có ngày LỆCH (chỉ tính mục "Chỗ lệch"):
    a. Đọc "Trạm từng xe" tìm quy luật (người lên nhầm xe, gom sai hướng, sai số xe).

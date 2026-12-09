@@ -16,6 +16,7 @@
 .head button { color: #fff; }
 .title { font-weight: 600; font-size: 15px; }
 .sub { font-size: 12px; opacity: 0.85; }
+.sub.local { color: #ffe082; opacity: 1; }
 
 .tabs { display: flex; border-bottom: 1px solid #e0e0e0; }
 .tabs button {

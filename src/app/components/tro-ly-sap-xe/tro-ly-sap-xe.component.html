@@ -11,6 +11,7 @@
       <div>
         <div class="title">Trợ lý sắp xe</div>
         <div class="sub">Ghi ý tưởng, đề xuất và chốt quy luật xếp xe phụ trội</div>
+        @if (cheDoLocal) {<div class="sub local">Bản thử local: lưu vào DataSapXe\ChatBotGhiNhan</div>}
       </div>
       <button mat-icon-button (click)="toggle()" aria-label="Đóng"><mat-icon>close</mat-icon></button>
     </header>

@@ -50,6 +50,7 @@ export class TroLySapXeComponent implements AfterViewChecked, OnDestroy {
   readonly TEN_LOAI = TEN_LOAI;
   readonly TEN_TRANG_THAI = TEN_TRANG_THAI;
   readonly LOAI: LoaiGhiNhan[] = ['y_tuong', 'de_xuat', 'chot'];
+  readonly cheDoLocal = !!this.service.cheDoLocal;
 
   mo = signal(false);
   tab = signal<Tab>('chat');

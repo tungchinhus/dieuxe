@@ -129,13 +129,22 @@ Khi thử bằng danh mục xe giả lập, đưa đủ mọi loại xe vào, k�
 
 ## 6. Ghi nhận từ trợ lý sắp xe
 
-Người sắp xe gõ ý trong nút "Trợ lý sắp xe" (góc phải dưới app, cần đăng nhập). Mỗi ý là một ghi nhận trong Firestore, collection `ghiNhanSapXe`: ý tưởng, đề xuất quy luật, hoặc chốt quy luật. Trạng thái: chờ quyết → đã chốt (bấm "Chốt" hai lần) → đã áp dụng (khi đã vào code + docs); hoặc đã bỏ.
+Người sắp xe gõ ý trong nút "Trợ lý sắp xe" (góc phải dưới app). Mỗi ý là một ghi nhận: ý tưởng, đề xuất quy luật, hoặc chốt quy luật. Trạng thái: chờ quyết → đã chốt (bấm "Chốt" hai lần) → đã áp dụng (khi đã vào code + docs); hoặc đã bỏ.
 
-Nguồn học có hai: phiếu PDF xếp tay (mục 4, 5) và quy luật người sắp xe đã chốt qua trợ lý. Hai nguồn mâu thuẫn thì không tự quyết, ghi [CHỜ DUYỆT] ở mục 2.
+Hiện chạy LOCAL (người dùng chốt 09/12/2026: giữ nguyên bản trên Firebase, bản dev local để thử trợ lý và cùng Claude học quy luật):
 
-1. Kéo ghi nhận về máy: `node scripts/phu-troi-chatbot.mjs dong-bo` (dùng token `gcloud auth print-access-token`). Ra `DataSapXe/ChatBotGhiNhan/`: `ghi-nhan.md` (người đọc), `ghi-nhan.json`, `cho-ap-dung.json` (quy luật đã chốt chưa áp dụng). Thư mục này gitignore, không commit.
-2. Mỗi quy luật trong `cho-ap-dung.json`: áp vào cấu hình / code như mục 5, thêm test, ghi vào bảng mục 1 với nguồn "trợ lý dd/mm" (không ghi tên người), chạy lại đối chiếu để không làm hỏng các ngày đã khớp.
+- Chạy `npm run dev:tro-ly` (server trợ lý ở 127.0.0.1:4320 + `ng serve`; cổng 4200 bận thì thêm `-- --cong-web 4201`). Bản dev chuyển `/api` sang server qua `proxy.conf.json`.
+- Server ghi thẳng vào `DataSapXe/ChatBotGhiNhan/`: `ghi-nhan.json` (toàn bộ), `ghi-nhan.md` (người đọc), `cho-ap-dung.json` (quy luật đã chốt chưa áp dụng). Thư mục này gitignore, không commit.
+- Tab "Quy luật hiện hành" đọc thẳng bảng mục 1 của tài liệu này.
+- Bản build production (Firebase) dùng Firestore collection `ghiNhanSapXe`; chỉ bật khi deploy `firestore.rules`, lúc đó kéo về bằng `node scripts/phu-troi-chatbot.mjs dong-bo`.
+
+Nguồn học có hai: phiếu phụ trội xếp tay (mục 4, 5; để ở `DataSapXe/DSPT`) và quy luật người sắp xe đã chốt qua trợ lý. Hai nguồn mâu thuẫn thì không tự quyết, ghi [CHỜ DUYỆT] ở mục 2.
+
+Áp một quy luật đã chốt:
+
+1. Đọc `DataSapXe/ChatBotGhiNhan/cho-ap-dung.json`.
+2. Áp vào cấu hình / code như mục 5, thêm test, ghi vào bảng mục 1 với nguồn "trợ lý dd/mm" (không ghi tên người), chạy lại đối chiếu để không làm hỏng các ngày đã khớp.
 3. Đánh dấu xong: `node scripts/phu-troi-chatbot.mjs da-ap-dung <mã> --ghi-chu "quy luật 9f, PR <số>"`.
-4. Mỗi lần bảng mục 1 đổi: `node scripts/phu-troi-chatbot.mjs quy-luat` để cập nhật `public/quy-luat-phu-troi.json` (tab "Quy luật hiện hành" của trợ lý), commit cùng docs.
+4. Bảng mục 1 đổi thì chạy `node scripts/phu-troi-chatbot.mjs quy-luat` để cập nhật `public/quy-luat-phu-troi.json` (dùng cho bản build), commit cùng docs.
 
-Trợ lý chưa dùng AI: nhận dạng loại ý, số quy luật ("luật 9d") và ngày phiếu ("01/12") bằng từ khoá (`src/app/services/phu-troi-chatbot.ts`). Muốn thêm Gemini thì gọi qua Cloud Function, không để khoá trong web (repo public).
+Trợ lý chưa dùng AI: nhận dạng loại ý, số quy luật ("luật 9d") và ngày phiếu ("01/12") bằng từ khoá (`src/app/services/phu-troi-chatbot.ts`). Việc hiểu ý và học quy luật do Claude làm khi đọc `cho-ap-dung.json`.
