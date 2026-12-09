@@ -126,3 +126,16 @@ Code trước khi sửa cho Long Bình Tân lên xe HCM (xếp trước, xe HCM 
 6. Cập nhật tài liệu này.
 
 Khi thử bằng danh mục xe giả lập, đưa đủ mọi loại xe vào, kể cả xe 45 chỗ.
+
+## 6. Ghi nhận từ trợ lý sắp xe
+
+Người sắp xe gõ ý trong nút "Trợ lý sắp xe" (góc phải dưới app, cần đăng nhập). Mỗi ý là một ghi nhận trong Firestore, collection `ghiNhanSapXe`: ý tưởng, đề xuất quy luật, hoặc chốt quy luật. Trạng thái: chờ quyết → đã chốt (bấm "Chốt" hai lần) → đã áp dụng (khi đã vào code + docs); hoặc đã bỏ.
+
+Nguồn học có hai: phiếu PDF xếp tay (mục 4, 5) và quy luật người sắp xe đã chốt qua trợ lý. Hai nguồn mâu thuẫn thì không tự quyết, ghi [CHỜ DUYỆT] ở mục 2.
+
+1. Kéo ghi nhận về máy: `node scripts/phu-troi-chatbot.mjs dong-bo` (dùng token `gcloud auth print-access-token`). Ra `DataSapXe/ChatBotGhiNhan/`: `ghi-nhan.md` (người đọc), `ghi-nhan.json`, `cho-ap-dung.json` (quy luật đã chốt chưa áp dụng). Thư mục này gitignore, không commit.
+2. Mỗi quy luật trong `cho-ap-dung.json`: áp vào cấu hình / code như mục 5, thêm test, ghi vào bảng mục 1 với nguồn "trợ lý dd/mm" (không ghi tên người), chạy lại đối chiếu để không làm hỏng các ngày đã khớp.
+3. Đánh dấu xong: `node scripts/phu-troi-chatbot.mjs da-ap-dung <mã> --ghi-chu "quy luật 9f, PR <số>"`.
+4. Mỗi lần bảng mục 1 đổi: `node scripts/phu-troi-chatbot.mjs quy-luat` để cập nhật `public/quy-luat-phu-troi.json` (tab "Quy luật hiện hành" của trợ lý), commit cùng docs.
+
+Trợ lý chưa dùng AI: nhận dạng loại ý, số quy luật ("luật 9d") và ngày phiếu ("01/12") bằng từ khoá (`src/app/services/phu-troi-chatbot.ts`). Muốn thêm Gemini thì gọi qua Cloud Function, không để khoá trong web (repo public).

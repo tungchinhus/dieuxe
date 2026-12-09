@@ -13,6 +13,7 @@ import { MatDividerModule } from '@angular/material/divider';
 import { SidenavService } from './services/sidenav.service';
 import { AuthService } from './services/auth.service';
 import { MigrationService } from './services/migration.service';
+import { TroLySapXeComponent } from './components/tro-ly-sap-xe/tro-ly-sap-xe.component';
 import { Subject, takeUntil } from 'rxjs';
 
 @Component({
@@ -29,7 +30,8 @@ import { Subject, takeUntil } from 'rxjs';
     MatListModule,
     MatMenuModule,
     MatTooltipModule,
-    MatDividerModule
+    MatDividerModule,
+    TroLySapXeComponent
   ],
   templateUrl: './app.html',
   styleUrl: './app.css'
