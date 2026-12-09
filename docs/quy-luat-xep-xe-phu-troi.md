@@ -114,7 +114,7 @@ Code trước khi sửa cho Long Bình Tân lên xe HCM (xếp trước, xe HCM 
 
 ## 4. Đối chiếu tự động hằng ngày
 
-`node scripts/phu-troi-doi-chieu.mjs` đọc các "DS PHỤ TRỘI dd.mm.pdf" trong `datapdfs/` (rồi `DataSapXe/`, `D:\DataDieuXe`), lấy 5 ngày gần nhất, cho code xếp lại đúng danh sách người đó theo đường xuất Excel của app và so với PDF. Một ngày **ĐÚNG** khi đúng người trên từng xe (đúng tuyến, chia nhóm đúng quy luật) và đúng số xe. Biển số, tài xế, loại xe và thứ tự đón là dữ liệu tạm, khác PDF chỉ ghi vào mục "Khác PDF nhưng không tính lỗi" (người dùng chốt 07/12/2026). Kết quả có tên nhân viên nên nằm ở `exports/phu-troi-doi-chieu/` (đã gitignore). Đúng cả 5 ngày liên tiếp thì báo người dùng để deploy.
+`node scripts/phu-troi-doi-chieu.mjs` đọc các "DS PHỤ TRỘI dd.mm.pdf" trong `DataSapXe/DSPT/` (nơi để phiếu người sắp xe đã chốt, từ 09/12/2026; rồi `datapdfs/` chỗ cũ, `DataSapXe/`, `D:\DataDieuXe`), lấy 5 ngày gần nhất, cho code xếp lại đúng danh sách người đó theo đường xuất Excel của app và so với PDF. Một ngày **ĐÚNG** khi đúng người trên từng xe (đúng tuyến, chia nhóm đúng quy luật) và đúng số xe. Biển số, tài xế, loại xe và thứ tự đón là dữ liệu tạm, khác PDF chỉ ghi vào mục "Khác PDF nhưng không tính lỗi" (người dùng chốt 07/12/2026). Kết quả có tên nhân viên nên nằm ở `exports/phu-troi-doi-chieu/` (đã gitignore). Đúng cả 5 ngày liên tiếp thì báo người dùng để deploy.
 
 ## 5. Thêm một ngày mới
 
@@ -126,3 +126,25 @@ Code trước khi sửa cho Long Bình Tân lên xe HCM (xếp trước, xe HCM 
 6. Cập nhật tài liệu này.
 
 Khi thử bằng danh mục xe giả lập, đưa đủ mọi loại xe vào, kể cả xe 45 chỗ.
+
+## 6. Ghi nhận từ trợ lý sắp xe
+
+Người sắp xe gõ ý trong nút "Trợ lý sắp xe" (góc phải dưới app). Mỗi ý là một ghi nhận: ý tưởng, đề xuất quy luật, hoặc chốt quy luật. Trạng thái: chờ quyết → đã chốt (bấm "Chốt" hai lần) → đã áp dụng (khi đã vào code + docs); hoặc đã bỏ.
+
+Hiện chạy LOCAL (người dùng chốt 09/12/2026: giữ nguyên bản trên Firebase, bản dev local để thử trợ lý và cùng Claude học quy luật):
+
+- Chạy `npm run dev:tro-ly` (server trợ lý ở 127.0.0.1:4320 + `ng serve`; cổng 4200 bận thì thêm `-- --cong-web 4201`). Bản dev chuyển `/api` sang server qua `proxy.conf.json`.
+- Server ghi thẳng vào `DataSapXe/ChatBotGhiNhan/`: `ghi-nhan.json` (toàn bộ), `ghi-nhan.md` (người đọc), `cho-ap-dung.json` (quy luật đã chốt chưa áp dụng). Thư mục này gitignore, không commit.
+- Tab "Quy luật hiện hành" đọc thẳng bảng mục 1 của tài liệu này.
+- Bản build production (Firebase) dùng Firestore collection `ghiNhanSapXe`; chỉ bật khi deploy `firestore.rules`, lúc đó kéo về bằng `node scripts/phu-troi-chatbot.mjs dong-bo`.
+
+Nguồn học có hai: phiếu phụ trội xếp tay (mục 4, 5; để ở `DataSapXe/DSPT`) và quy luật người sắp xe đã chốt qua trợ lý. Hai nguồn mâu thuẫn thì không tự quyết, ghi [CHỜ DUYỆT] ở mục 2.
+
+Áp một quy luật đã chốt:
+
+1. Đọc `DataSapXe/ChatBotGhiNhan/cho-ap-dung.json`.
+2. Áp vào cấu hình / code như mục 5, thêm test, ghi vào bảng mục 1 với nguồn "trợ lý dd/mm" (không ghi tên người), chạy lại đối chiếu để không làm hỏng các ngày đã khớp.
+3. Đánh dấu xong: `node scripts/phu-troi-chatbot.mjs da-ap-dung <mã> --ghi-chu "quy luật 9f, PR <số>"`.
+4. Bảng mục 1 đổi thì chạy `node scripts/phu-troi-chatbot.mjs quy-luat` để cập nhật `public/quy-luat-phu-troi.json` (dùng cho bản build), commit cùng docs.
+
+Trợ lý chưa dùng AI: nhận dạng loại ý, số quy luật ("luật 9d") và ngày phiếu ("01/12") bằng từ khoá (`src/app/services/phu-troi-chatbot.ts`). Việc hiểu ý và học quy luật do Claude làm khi đọc `cho-ap-dung.json`.

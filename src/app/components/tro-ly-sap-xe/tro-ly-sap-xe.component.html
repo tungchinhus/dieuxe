@@ -1,0 +1,122 @@
+<button class="fab" mat-fab (click)="toggle()" matTooltip="Trợ lý sắp xe: ghi ý tưởng, chốt quy luật" matTooltipPosition="left">
+  <mat-icon>{{ mo() ? 'close' : 'forum' }}</mat-icon>
+  @if (!mo() && soChoQuyet() > 0) {
+    <span class="badge">{{ soChoQuyet() }}</span>
+  }
+</button>
+
+@if (mo()) {
+  <section class="panel" aria-label="Trợ lý sắp xe">
+    <header class="head">
+      <div>
+        <div class="title">Trợ lý sắp xe</div>
+        <div class="sub">Ghi ý tưởng, đề xuất và chốt quy luật xếp xe phụ trội</div>
+        @if (cheDoLocal) {<div class="sub local">Bản thử local: lưu vào DataSapXe\ChatBotGhiNhan</div>}
+      </div>
+      <button mat-icon-button (click)="toggle()" aria-label="Đóng"><mat-icon>close</mat-icon></button>
+    </header>
+
+    <nav class="tabs">
+      <button [class.on]="tab() === 'chat'" (click)="tab.set('chat')">Trò chuyện</button>
+      <button [class.on]="tab() === 'ghi-nhan'" (click)="tab.set('ghi-nhan')">
+        Đã ghi nhận @if (soChoQuyet() > 0) {<span class="count">{{ soChoQuyet() }}</span>}
+      </button>
+      <button [class.on]="tab() === 'quy-luat'" (click)="tab.set('quy-luat')">Quy luật hiện hành</button>
+    </nav>
+
+    @if (loi()) {
+      <div class="error">{{ loi() }}</div>
+    }
+
+    @switch (tab()) {
+      @case ('chat') {
+        <div class="messages" #khungTin>
+          @for (m of tinNhan(); track $index) {
+            <div class="row" [class.me]="m.vai === 'nguoi'">
+              <div class="bubble" [class.me]="m.vai === 'nguoi'">
+                <div class="text">{{ m.noiDung }}</div>
+                <div class="time">{{ m.luc }}</div>
+              </div>
+            </div>
+          }
+        </div>
+
+        @if (choLuu(); as c) {
+          <div class="pending">
+            <div class="pending-label">Lưu dưới dạng:</div>
+            <div class="chips">
+              @for (l of LOAI; track l) {
+                <button class="chip" [class.on]="c.loai === l" (click)="doiLoai(l)">{{ TEN_LOAI[l] }}</button>
+              }
+            </div>
+            <div class="pending-actions">
+              <button mat-flat-button color="primary" (click)="luu()" [disabled]="dangLuu()">Lưu</button>
+              <button mat-button (click)="huyLuu()" [disabled]="dangLuu()">Không lưu</button>
+            </div>
+          </div>
+        }
+
+        <div class="input-area">
+          <textarea [(ngModel)]="nhap" (keydown)="onKeydown($event)" rows="2"
+                    placeholder="Gõ ý tưởng hoặc quy luật... (Enter để gửi, Shift+Enter xuống dòng)"></textarea>
+          <button mat-icon-button (click)="gui()" [disabled]="!nhap.trim()" aria-label="Gửi"><mat-icon>send</mat-icon></button>
+        </div>
+      }
+
+      @case ('ghi-nhan') {
+        <div class="filters">
+          <button class="chip" [class.on]="locTrangThai() === 'tat_ca'" (click)="locTrangThai.set('tat_ca')">Tất cả</button>
+          <button class="chip" [class.on]="locTrangThai() === 'moi'" (click)="locTrangThai.set('moi')">Chờ quyết</button>
+          <button class="chip" [class.on]="locTrangThai() === 'da_chot'" (click)="locTrangThai.set('da_chot')">Đã chốt</button>
+          <button class="chip" [class.on]="locTrangThai() === 'da_ap_dung'" (click)="locTrangThai.set('da_ap_dung')">Đã áp dụng</button>
+          <button class="chip" [class.on]="locTrangThai() === 'bo'" (click)="locTrangThai.set('bo')">Đã bỏ</button>
+        </div>
+        <div class="list">
+          @for (g of dsLoc(); track g.id) {
+            <article class="card" [attr.data-tt]="g.trangThai">
+              <div class="card-head">
+                <span class="tag">{{ TEN_LOAI[g.loai] }}</span>
+                <span class="status">{{ TEN_TRANG_THAI[g.trangThai] }}</span>
+              </div>
+              <div class="card-body">{{ g.noiDung }}</div>
+              <div class="meta">
+                {{ g.nguoiGhi }} · {{ ngay(g.taoLuc) }}
+                @if (g.quyLuatLienQuan.length) { · luật {{ g.quyLuatLienQuan.join(', ') }} }
+                @if (g.ngayViDu.length) { · phiếu {{ g.ngayViDu.join(', ') }} }
+                @if (g.chotLuc) { · chốt {{ ngay(g.chotLuc) }} }
+              </div>
+              @if (g.trangThai === 'moi' || g.trangThai === 'da_chot') {
+                <div class="card-actions">
+                  @if (g.trangThai === 'moi') {
+                    <button mat-flat-button color="primary" (click)="chot(g)">
+                      {{ xacNhanChot() === g.id ? 'Bấm lần nữa để chốt' : 'Chốt' }}
+                    </button>
+                  }
+                  <button mat-button (click)="bo(g)">Bỏ</button>
+                </div>
+              }
+            </article>
+          } @empty {
+            <div class="empty">Chưa có ghi nhận nào.</div>
+          }
+        </div>
+      }
+
+      @case ('quy-luat') {
+        <div class="list">
+          @for (q of quyLuat(); track q.so) {
+            <div class="rule">
+              <span class="rule-no">{{ q.so }}</span>
+              <div>
+                <div>{{ q.noiDung }}</div>
+                <div class="meta">{{ q.nhom }} · {{ q.nguon }}</div>
+              </div>
+            </div>
+          } @empty {
+            <div class="empty">Chưa tải được danh sách quy luật.</div>
+          }
+        </div>
+      }
+    }
+  </section>
+}

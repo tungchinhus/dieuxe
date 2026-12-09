@@ -1,6 +1,6 @@
 // Đối chiếu hằng ngày: phiếu PDF "DS PHỤ TRỘI dd.mm.pdf" (xếp tay, đã chốt, là kết quả đúng) với phiếu Excel do code
 // local xuất ra cho cùng danh sách người, trên N ngày gần nhất (mặc định 5).
-//   node scripts/phu-troi-doi-chieu.mjs [--days 5] [--dirs "datapdfs;D:\\DataDieuXe"]
+//   node scripts/phu-troi-doi-chieu.mjs [--days 5] [--dirs "DataSapXe/DSPT;D:\\DataDieuXe"]
 // Danh sách người lấy từ chính PDF (họ tên + trạm), rồi đi đúng đường xuất Excel của app:
 //   buildDefaultVehicleAssignments (gán xe tự động từ danh mục xe) → buildOvertimeBlocks (xếp xe) → buildOvertimeXlsx.
 // Danh mục xe dùng bản giả lập DANH_MUC_XE bên dưới (app đọc từ Firestore; script chạy không cần mạng).
@@ -82,7 +82,7 @@ function __dirname_(): string {
 const args = process.argv.slice(2);
 const opt = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 const days = Number(opt('--days') || 5);
-const dirs = (opt('--dirs') || process.env.PHU_TROI_PDF_DIRS || [path.join(root, 'datapdfs'), path.join(root, 'DataSapXe'), 'D:\\DataDieuXe'].join(';'))
+const dirs = (opt('--dirs') || process.env.PHU_TROI_PDF_DIRS || [path.join(root, 'DataSapXe', 'DSPT'), path.join(root, 'datapdfs'), path.join(root, 'DataSapXe'), 'D:\\DataDieuXe'].join(';'))
   .split(';')
   .filter(Boolean);
 const outDir = path.join(root, 'exports', 'phu-troi-doi-chieu');
@@ -104,7 +104,7 @@ function dateOf(file: string, parsed: string | null): string | null {
 }
 const dayKey = (date: string) => date.split('/').reverse().join('-');
 
-// 1) Tìm PDF, mỗi ngày lấy một file (thư mục đứng trước được ưu tiên: datapdfs là nơi để phiếu đã chốt).
+// 1) Tìm PDF, mỗi ngày lấy một file (thư mục đứng trước được ưu tiên: DataSapXe/DSPT là nơi để phiếu người sắp xe đã chốt, từ 09/12/2026; datapdfs là chỗ cũ).
 const byDate = new Map<string, string>();
 for (const dir of dirs) {
   if (!fs.existsSync(dir)) continue;

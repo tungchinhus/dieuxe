@@ -71,5 +71,28 @@ service cloud.firestore {
     match /userPermissions/{document} {
       allow read, write: if true; // Tạm thời cho phép tất cả để test
     }
+
+    // ghiNhanSapXe: ý tưởng / đề xuất / quy luật người sắp xe ghi qua trợ lý sắp xe.
+    // Phải đăng nhập; không xoá; sửa chỉ đổi trạng thái (chốt, bỏ) và lịch sử, giữ nguyên nội dung.
+    // Script đồng bộ trên máy chủ dự án đọc / đánh dấu "đã áp dụng" bằng quyền quản trị (không qua rules).
+    match /ghiNhanSapXe/{docId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['loai', 'trangThai', 'noiDung', 'quyLuatLienQuan', 'ngayViDu', 'nguoiGhi', 'taoLuc', 'lichSu'])
+        && request.resource.data.loai in ['y_tuong', 'de_xuat', 'chot']
+        && request.resource.data.trangThai == 'moi'
+        && request.resource.data.noiDung is string
+        && request.resource.data.noiDung.size() > 0
+        && request.resource.data.noiDung.size() <= 4000
+        && request.resource.data.lichSu.size() == 1;
+      // Chốt: chỉ từ "moi". Bỏ: từ "moi" hoặc "da_chot". Lịch sử chỉ thêm đúng một dòng.
+      allow update: if request.auth != null
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['trangThai', 'chotBoi', 'chotLuc', 'lichSu'])
+        && request.resource.data.lichSu.size() == resource.data.lichSu.size() + 1
+        && ((request.resource.data.trangThai == 'da_chot' && resource.data.trangThai == 'moi')
+            || (request.resource.data.trangThai == 'bo' && resource.data.trangThai in ['moi', 'da_chot']));
+      allow delete: if false;
+    }
   }
 }
