@@ -38,7 +38,7 @@ function catalogOfDay(vehicles: ParsedPdf['vehicles']): XeDuaDon[] {
 
 interface ParsedPdf {
   date: string | null;
-  vehicles: { label: string; capacity: number; rows: { hoTen: string; tramXe: string }[] }[];
+  vehicles: { label: string; capacity: number; rows: { hoTen: string; tramXe: string; den?: string }[] }[];
 }
 
 interface Vehicle {
@@ -118,8 +118,11 @@ const recent = [...byDate.keys()].sort((a, b) => dayKey(a).localeCompare(dayKey(
 
 function parsePdf(file: string): ParsedPdf {
   const out = path.join(parsedDir, path.basename(file).replace(/\.pdf$/i, '.json'));
-  const fresh = fs.existsSync(out) && fs.statSync(out).mtimeMs >= fs.statSync(file).mtimeMs;
-  if (!fresh) execFileSync('python', [path.join(root, 'scripts', 'phu-troi-pdf-parse.py'), file, out], { stdio: 'pipe' });
+  const parser = path.join(root, 'scripts', 'phu-troi-pdf-parse.py');
+  // Phiếu hoặc script đọc phiếu mới hơn thì đọc lại.
+  const newest = Math.max(fs.statSync(file).mtimeMs, fs.statSync(parser).mtimeMs);
+  const fresh = fs.existsSync(out) && fs.statSync(out).mtimeMs >= newest;
+  if (!fresh) execFileSync('python', [parser, file, out], { stdio: 'pipe' });
   return JSON.parse(fs.readFileSync(out, 'utf8'));
 }
 
@@ -158,7 +161,7 @@ function bestMatching(mine: string[][], theirs: string[][]): { total: number; pa
 /** Sức chứa khách theo dòng tuyến của khối Excel ("Xe: 29 chỗ - ..."); taxi = 0. */
 function capOfHeader(header: string): number {
   if (/TUYẾN:\s*TAXI/i.test(header)) return 0;
-  const seats = Number(/(?<!\d)(\d{1,2})\s*(?:chỗ|C)/i.exec(header.split('Xe:').pop() || '')?.[1] || 16);
+  const seats = Number(/(?<!\d)0?(\d{1,2})\s*(?:chỗ|C)/i.exec(header.split('Xe:').pop() || '')?.[1] || 16);
   return seats === 45 ? 44 : seats === 29 ? 28 : seats === 7 ? 6 : 15;
 }
 const fleetText = (vs: Vehicle[]) => vs.map(v => (v.capacity === 0 ? `taxi:${v.names.length}` : `${v.capacity}:${v.names.length}`)).join(' / ');
@@ -203,7 +206,7 @@ for (const date of recent) {
   const theirs: Vehicle[] = parsed.vehicles
     .filter(v => !/T[ỰU]\s*T[ÚU]C/i.test(v.label))
     .map(v => ({ label: v.label, capacity: /TAXI/i.test(v.label) ? 0 : v.capacity, names: v.rows.map(r => r.hoTen) }));
-  const people: OvertimeRegistration[] = parsed.vehicles.flatMap(v => v.rows.map(r => ({ hoTen: r.hoTen, tramXe: r.tramXe })));
+  const people: OvertimeRegistration[] = parsed.vehicles.flatMap(v => v.rows.map(r => ({ hoTen: r.hoTen, tramXe: r.tramXe, thoiGianKetThuc: r.den })));
   const stationOf = new Map(people.map(p => [p.hoTen!, p.tramXe!]));
 
   // 2) Đúng đường xuất Excel của app.

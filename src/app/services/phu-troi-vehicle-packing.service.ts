@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { parseTime } from './excel-import-sanitize';
 import { PhuTroiVehicleRouteSortService, SortableRegistration } from './phu-troi-vehicle-route-sort.service';
 import {
   PHU_TROI_FLOATING_ORDER,
@@ -54,6 +55,11 @@ const SELF_COMMUTE_ROUTE = 'TỰ TÚC';
 const ROUTE_ORDER = ['HCM01', 'HCM02', 'BH01', 'BH02', 'BH03'];
 const DEFAULT_CAPACITY = 15;
 const MIN_VEHICLES = 4;
+/** Giờ về lệch từ chừng này phút trở lên là chuyến khác (phiếu 10/12: 19:00 và 20:00); lệch ít hơn vẫn chung chuyến. */
+const TRIP_GAP_MINUTES = 45;
+const DEFAULT_END_TIME = '19:00';
+/** Chi phí tương đối của taxi: rẻ hơn thêm một xe 16 chỗ, nhưng đổi xe 16 chỗ thành xe 7 chỗ + taxi thì không rẻ hơn. */
+const TAXI_COST = 0.6;
 const TEMP_PLATE = '16C - (chưa gán xe)';
 /** Giá trị tạm khi xe chưa có tài xế (xe tạm, hoặc danh mục xe thiếu thông tin). */
 const DEFAULT_DRIVER_NAME = 'Chưa phân công';
@@ -186,7 +192,44 @@ export class PhuTroiVehiclePackingService {
 
   /** Xếp người lên đội xe cho trước (xe thật trước, xe tạm optional ở cuối), chỉ dùng số xe cần thiết. Thiếu ghế thì đi taxi. */
   planForFleet<T extends SortableRegistration>(registrations: T[], vehicles: PackingFleetVehicle[]): VehicleLoad<T>[] {
-    const riders = registrations.filter(r => !this.isSelfCommute(r));
+    const trips = this.tripsByEndTime(registrations.filter(r => !this.isSelfCommute(r)));
+    const usedCodes = new Set<string>();
+    const result: VehicleLoad<T>[] = [];
+    let free = vehicles;
+    trips.forEach((riders, index) => {
+      // Chuyến sau không được gộp vào xe của chuyến trước; hết xe thì dùng xe tạm "chưa gán xe".
+      const fleet =
+        index > 0 && !free.length ? [{ plate: TEMP_PLATE, routes: [], capacity: DEFAULT_CAPACITY, optional: true }] : free;
+      const trip = this.planTrip(riders, fleet, usedCodes);
+      result.push(...trip.loads);
+      free = free.filter(v => !trip.used.includes(v));
+    });
+    return result;
+  }
+
+  /** Chia người theo giờ về: mỗi giờ một chuyến, chuyến đông nhất được chọn xe trước (10/12: 54 người về 19:00, 5 người về 20:00). */
+  private tripsByEndTime<T extends SortableRegistration>(riders: T[]): T[][] {
+    // Giờ trống, không đọc được, "qua đêm" hoặc trước 17:00 (nhập nhầm, giờ sáng hôm sau): theo giờ mặc định như trước.
+    const minutesOfDefault = Number(DEFAULT_END_TIME.slice(0, 2)) * 60;
+    const minutesOf = (r: T) => {
+      const [h, m] = (parseTime(r.thoiGianKetThuc) || DEFAULT_END_TIME).split(':').map(Number);
+      return h < 17 ? minutesOfDefault : h * 60 + m;
+    };
+    const trips: { start: number; riders: T[] }[] = [];
+    for (const time of [...new Set(riders.map(minutesOf))].sort((a, b) => a - b)) {
+      const same = riders.filter(r => minutesOf(r) === time);
+      const last = trips[trips.length - 1];
+      if (last && time - last.start < TRIP_GAP_MINUTES) last.riders.push(...same);
+      else trips.push({ start: time, riders: same });
+    }
+    return trips.sort((a, b) => b.riders.length - a.riders.length || a.start - b.start).map(t => t.riders);
+  }
+
+  private planTrip<T extends SortableRegistration>(
+    riders: T[],
+    vehicles: PackingFleetVehicle[],
+    usedCodes: Set<string>
+  ): { loads: VehicleLoad<T>[]; used: PackingFleetVehicle[] } {
     // Xe nhỏ trước, xe lớn sau (giữ thứ tự tuyến giữa các xe cùng cỡ): các cụm được chia cho các xe liền nhau theo thứ tự
     // HCM → B → C → D, nên xe lớn về cụm C/D như phiếu 01/12 (B đi xe 16 chỗ, C + D đi xe 29 chỗ), bất kể tuyến nào được gán xe lớn.
     // Xe nhỏ dưới 16 chỗ (xe 7 chỗ) xếp cuối, để nhận cụm cuối (ít người) chứ không nhận cụm HCM.
@@ -194,7 +237,7 @@ export class PhuTroiVehiclePackingService {
     const used = this.chooseVehicles(riders, vehicles).slice().sort((a, b) => order(a) - order(b));
     const { boarding, taxiRiders } = this.splitForTaxi(riders, used.reduce((n, v) => n + v.capacity, 0));
     const loads = this.assignByFleet(boarding, used);
-    const usedCodes = new Set(used.flatMap(v => v.routes || []));
+    used.forEach(v => v.routes?.forEach(code => usedCodes.add(code)));
     const result: VehicleLoad<T>[] = used.map((vehicle, index) => ({
       plateDisplay: vehicle.plate,
       routeLabel:
@@ -216,7 +259,7 @@ export class PhuTroiVehiclePackingService {
         registrations: taxi.registrations,
       });
     }
-    return result.filter(load => load.registrations.length > 0);
+    return { loads: result.filter(load => load.registrations.length > 0), used };
   }
 
   /** Mã tuyến cho xe dự bị: mã đầu tiên còn trống của hướng đông người nhất trên xe. */
@@ -267,7 +310,7 @@ export class PhuTroiVehiclePackingService {
           subset.filter(v => v.optional).length,
           // Chi phí thuê: xe 29 chỗ đắt hơn hai xe 16 chỗ (người dùng 08/12: 26 người tách 2 xe 16 chỗ thay vì 1 xe 29
           // chỗ), nên chỉ lấy xe lớn khi không đủ xe 16 chỗ (01/12). Xe 7 chỗ của công ty rẻ hơn xe 16 chỗ.
-          subset.reduce((n, v) => n + rentalCostOf(v.capacity), 0),
+          subset.reduce((n, v) => n + rentalCostOf(v.capacity), 0) + (fits ? 0 : TAXI_COST),
           fits ? 0 : 1,
           fits ? capacity : -capacity,
           -covered,
@@ -515,7 +558,11 @@ export class PhuTroiVehiclePackingService {
       const phuocTan = floaters.filter(g => floaterName(g) === 'Phước Tân (Cây xăng Toàn Dung)');
       const isVungTau = (g: T[]) => floaterName(g) === 'Ngã 4 Vũng Tàu (Ajinomoto)';
       const realCars = vehicles.map((_, i) => i).filter(i => !vehicles[i].optional);
-      const simulate = (onHcm: T[][]) => {
+      // Trạm Cổng 11 (đầu tuyến xe B) chuyển sang xe HCM nếu chỉ có cách đó mới để mọi xe còn dư ít nhất 1 ghế
+      // (10/12: 54 người, xe B 15 → 14, xe HCM 13).
+      const bCar = zoneVehicles[1].length === 1 && small(zoneVehicles[1][0]) ? zoneVehicles[1][0] : -1;
+      const cong11 = bCar < 0 ? undefined : perVehicle[bCar].find(g => floaterName(g).startsWith('Cổng 11'));
+      const simulate = (onHcm: T[][], moveCong11: boolean) => {
         const load = vehicles.map((_, v) => size(perVehicle[v]));
         const plan: [number, T[]][] = [];
         const put = (v: number, g: T[]) => {
@@ -525,6 +572,8 @@ export class PhuTroiVehiclePackingService {
         const left = (v: number) => caps[v] - load[v];
         const best = (g: T[], cands: number[]) => cands.filter(v => left(v) >= g.length).sort((a, b) => left(b) - left(a) || a - b)[0];
         const most = (cands = realCars) => cands.slice().sort((a, b) => left(b) - left(a) || a - b)[0];
+        if (moveCong11) load[bCar] -= cong11!.length;
+        if (moveCong11) put(hcmCar, cong11!);
         onHcm.forEach(g => put(hcmCar, g));
         const rest = shared.filter(g => !onHcm.includes(g));
         // Vũng Tàu không lên xe HCM thì đi xe D (cùng Phước Tân), rồi xe C.
@@ -536,20 +585,30 @@ export class PhuTroiVehiclePackingService {
         // Long Bình Tân / Bến Gỗ không lên xe HCM: xe C hoặc D, xe nào còn nhiều chỗ hơn.
         rest.filter(g => !isVungTau(g)).forEach(g => put(best(g, [cCar, dCar]) ?? most([cCar, dCar]), g));
         const over = load.reduce((n, l, v) => n + Math.max(0, l - caps[v]), 0);
-        return { plan, over, hcmLoad: load[hcmCar] };
+        return { plan, over, hcmLoad: load[hcmCar], full: load.some((l, v) => l >= caps[v]) };
       };
       let pick: { plan: [number, T[]][]; score: number[] } | undefined;
-      for (let mask = 0; mask < 1 << shared.length; mask++) {
+      let moved = false;
+      const choices = (cong11 ? [false, true] : [false]).flatMap(moveCong11 =>
+        Array.from({ length: 1 << shared.length }, (_, mask) => ({ moveCong11, mask }))
+      );
+      for (const { moveCong11, mask } of choices) {
         const onHcm = shared.filter((_, i) => mask & (1 << i));
         // Trạm chọn lên xe HCM phải vừa nguyên trạm (02/12: Vũng Tàu 4 không vừa thì đi xe D, Phước Tân dư sang xe B).
-        if (mask && size(perVehicle[hcmCar]) + size(onHcm) > caps[hcmCar]) continue;
-        const { plan, over, hcmLoad } = simulate(onHcm);
+        const extra = size(onHcm) + (moveCong11 ? cong11!.length : 0);
+        if (extra && size(perVehicle[hcmCar]) + extra > caps[hcmCar]) continue;
+        const { plan, over, hcmLoad, full } = simulate(onHcm, moveCong11);
+        if (moveCong11 && (over || full)) continue;
         // Ưu tiên trạm xếp trước: bit cao cho trạm đứng đầu thứ tự.
         const priority = shared.reduce((n, _, i) => n + (mask & (1 << i) ? 1 << (shared.length - 1 - i) : 0), 0);
-        const score = [over, hcmLoad > caps[hcmCar] - 1 ? 1 : 0, -hcmLoad, -priority];
+        const score = [over, full ? 1 : 0, moveCong11 ? 1 : 0, hcmLoad > caps[hcmCar] - 1 ? 1 : 0, -hcmLoad, -priority];
         const diff = pick ? score.findIndex((s, i) => s !== pick!.score[i]) : -1;
-        if (!pick || (diff >= 0 && score[diff] < pick.score[diff])) pick = { plan, score };
+        if (!pick || (diff >= 0 && score[diff] < pick.score[diff])) {
+          pick = { plan, score };
+          moved = moveCong11;
+        }
       }
+      if (moved) perVehicle[bCar].splice(perVehicle[bCar].indexOf(cong11!), 1);
       for (const [v, g] of pick!.plan) {
         add(v, g);
         placed.add(g);
