@@ -4,6 +4,8 @@ import { PHU_TROI_STATION_ORDER } from './phu-troi-station-zones';
 export interface SortableRegistration {
   hoTen?: string;
   tramXe?: string;
+  /** Giờ về; người về giờ khác hẳn (vd. 20:00 so với 19:00) đi xe riêng. */
+  thoiGianKetThuc?: string;
 }
 
 /**

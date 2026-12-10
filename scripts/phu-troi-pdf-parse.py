@@ -14,7 +14,7 @@ def capacity_of(note):
     text = (note or '').upper()
     # "16C", "16 chỗ", "Xe: 7 chỗ - 60A..." (07/12 có xe 7 chỗ chở 6 khách).
     for seats, passengers in (('45', 44), ('29', 28), ('16', 15), ('7', 6)):
-        if re.search(r'(?<!\d)' + seats + r'\s*C', text):
+        if re.search(r'(?<!\d)0?' + seats + r'\s*C', text):
             return passengers
     return None
 
@@ -48,7 +48,13 @@ def parse(path):
                     note = cells[-1]
                     if note:
                         vehicles[-1]['capacity'] = capacity_of(note) or vehicles[-1]['capacity']
-                    vehicles[-1]['rows'].append({'hoTen': re.sub(r'\s+', ' ', name), 'tramXe': station or ''})
+                    # Cột "Đến..." (giờ về): giờ cuối cùng trên dòng.
+                    times = [c for c in cells[3:] if c and re.fullmatch(r'\d{1,2}\s*[:h]\s*\d{2}', c)]
+                    vehicles[-1]['rows'].append({
+                        'hoTen': re.sub(r'\s+', ' ', name),
+                        'tramXe': station or '',
+                        'den': times[-1] if len(times) >= 2 else '',
+                    })
     vehicles = [v for v in vehicles if v['rows']]
     for v in vehicles:
         # Phiếu không ghi loại xe (vd. 12/11 "TX BÌNH - ... - 51B 32914"): lấy loại xe nhỏ nhất chở đủ số người trên phiếu.

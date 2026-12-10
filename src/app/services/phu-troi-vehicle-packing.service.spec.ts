@@ -258,6 +258,46 @@ describe('Xếp xe phụ trội (phu-troi-vehicle-packing)', () => {
     expect(loads[3]).toEqual({ [PHUOC_TAN]: 6, [LONG_BINH_TAN]: 2, 'Chung cư Thanh Bình': 1, [HVL]: 4 });
   });
 
+  const day1012 = () =>
+    people(
+      ['Ngã 4 Thủ Đức', 2], ['RMK', 2], ['Hàng Xanh (Gần Văn Thánh)', 1], ['Đinh Tiên Hoàng-ĐBP', 1], ['Chợ Gò Vấp', 3],
+      [VUNG_TAU, 3], [LONG_BINH_TAN, 2], [PHUOC_TAN, 7], ['Chung cư Thanh Bình', 1], [HVL, 4],
+      ['Cổng 11 (Cây xăng Thành Thái Thịnh)', 1], ['Công viên Tam Hiệp', 3], ['BV Đồng Nai', 3], ['Nhà trẻ Hoa Sen', 2],
+      ['BV 7B', 3], ['BV Tâm Hồng Phước', 2], ['Giáo xứ Đại Lộ', 1], ...cumC
+    ).map(r => ({ ...r, thoiGianKetThuc: '19h00' }));
+  const late = (end: string) =>
+    people(['BV 7B', 2], [VUNG_TAU, 1], ['Ngã 3 An Bình', 1], ['Ngã 3 Hãng dầu', 1])
+      .map(r => ({ ...r, hoTen: `Muộn ${r.hoTen}`, thoiGianKetThuc: end }));
+  const xe7: PackingFleetVehicle = { plate: 'XE7', routes: [], capacity: 6, reserve: true };
+
+  it('10/12: 54 người thì mỗi xe chừa 1 ghế, Cổng 11 sang xe HCM; 5 người về 20:00 đi riêng xe 7 chỗ', () => {
+    const loads = packing.planForFleet([...day1012(), ...late('20h00')], [...fleet('HCM01', 'BH01', 'BH02', 'BH03'), xe7]);
+    const sums = loads.map(summary);
+
+    expect(loads.map(l => [l.plateDisplay, l.routeLabel, l.registrations.length])).toEqual([
+      ['HCM01', 'HCM01', 13], ['BH01', 'BH01', 14], ['BH02', 'BH02', 13], ['BH03', 'BH03', 14], ['XE7', 'BH04', 5],
+    ]);
+    expect(sums[0][VUNG_TAU]).toBe(3);
+    expect(sums[0]['Cổng 11 (Cây xăng Thành Thái Thịnh)']).toBe(1);
+    expect(sums[2]).toEqual(Object.fromEntries(cumC));
+    expect(sums[3][LONG_BINH_TAN]).toBe(2);
+    expect(loads[4].registrations.every(r => r.thoiGianKetThuc === '20h00')).toBeTrue();
+  });
+
+  it('về lệch giờ mà hết xe thì chuyến sau đi xe tạm; lệch 15 phút vẫn chung chuyến (10/12)', () => {
+    const four = fleet('HCM01', 'BH01', 'BH02', 'BH03');
+    expect(packing.planForFleet([...day1012(), ...late('20:00')], four).map(l => l.routeLabel)).toEqual(
+      ['HCM01', 'BH01', 'BH02', 'BH03', 'XE TẠM']
+    );
+    const mixed = people(['BV 7B', 3]).concat(late('19:15'));
+    expect(packing.planForFleet(mixed, four).length).toBe(1);
+  });
+
+  it('không đổi một xe 16 chỗ thành xe 7 chỗ + taxi', () => {
+    const loads = packing.planForFleet(day1012(), [...fleet('HCM01', 'BH01', 'BH02', 'BH03'), xe7]);
+    expect(loads.map(l => l.plateDisplay)).toEqual(['HCM01', 'BH01', 'BH02', 'BH03']);
+  });
+
   it('xe lớn gán tuyến đứng đâu trong đội xe thì vẫn về cụm C + D (01/12)', () => {
     const xe29: PackingFleetVehicle = { plate: 'XE29', routes: ['BH01'], capacity: 28 };
     const loads = packing.planForFleet(day0112(), [fleet('HCM01')[0], xe29, fleet('BH02')[0]]);
