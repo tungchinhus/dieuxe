@@ -298,6 +298,26 @@ describe('Xếp xe phụ trội (phu-troi-vehicle-packing)', () => {
     expect(loads.map(l => l.plateDisplay)).toEqual(['HCM01', 'BH01', 'BH02', 'BH03']);
   });
 
+  it('15/12: Vũng Tàu lấp đầy xe HCM, Phước Tân đi nguyên trạm với xe B đầu, Bến Gỗ + Long Bình Tân lên xe 29 chỗ', () => {
+    const c11 = 'Cổng 11 (Cây xăng Thành Thái Thịnh)';
+    const riders = people(
+      ['Ngã 4 Thủ Đức', 3], ['RMK', 2], ['Hàng Xanh (Gần Văn Thánh)', 2], ['Đinh Tiên Hoàng-ĐBP', 1], ['Bà Chiểu', 1],
+      ['Chợ Gò Vấp', 2], [VUNG_TAU, 4], [BEN_GO, 1], [LONG_BINH_TAN, 2], [PHUOC_TAN, 7],
+      [c11, 1], ['Công viên Tam Hiệp', 3], ['BV Đồng Nai', 4], ['Nhà trẻ Hoa Sen', 2], ['BV 7B', 5],
+      ['BV Tâm Hồng Phước', 5], ['Giáo xứ Đại Lộ', 1],
+      ['Cầu Hiệp Hòa', 1], ['Ngã 3 An Bình', 2], ['Trường Tiểu học An Bình', 5], ['UBND P.Bình Đa', 2],
+      ['Đầu đường Trần Quốc Toản', 1], ['Chùa Long Quang Tự', 3], ['Cổng chào Tân Mai', 1], ['Chung cư Thanh Bình', 1], [HVL, 7]
+    );
+    const loads = packing.planForFleet(riders, [...fleet('HCM01', 'BH01', 'BH02'), reserve29]).map(summary);
+
+    expect(loads.map(total)).toEqual([15, 15, 13, 26]);
+    expect(loads[0][VUNG_TAU]).toBe(4);
+    expect(loads[1]).toEqual({ [PHUOC_TAN]: 7, [c11]: 1, 'Công viên Tam Hiệp': 3, 'BV Đồng Nai': 4 });
+    expect(loads[2]).toEqual({ 'Nhà trẻ Hoa Sen': 2, 'BV 7B': 5, 'BV Tâm Hồng Phước': 5, 'Giáo xứ Đại Lộ': 1 });
+    expect(loads[3][BEN_GO]).toBe(1);
+    expect(loads[3][LONG_BINH_TAN]).toBe(2);
+  });
+
   it('xe lớn gán tuyến đứng đâu trong đội xe thì vẫn về cụm C + D (01/12)', () => {
     const xe29: PackingFleetVehicle = { plate: 'XE29', routes: ['BH01'], capacity: 28 };
     const loads = packing.planForFleet(day0112(), [fleet('HCM01')[0], xe29, fleet('BH02')[0]]);

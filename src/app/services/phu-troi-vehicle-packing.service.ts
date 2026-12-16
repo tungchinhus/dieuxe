@@ -622,7 +622,28 @@ export class PhuTroiVehiclePackingService {
       for (const target of twoWay ? [] : PHU_TROI_FLOATING_RULES[floaterName(group)] || []) {
         // _SPARE: chỉ lên nếu xe vẫn còn ít nhất một ghế trống sau khi đón cả trạm.
         chosen = fit(group, pool(target), target.endsWith('_SPARE') ? 1 : 0);
+        // Bến Gỗ nhường xe HCM nếu lên đó thì trạm Vũng Tàu (đông hơn) không còn vừa (15/12: HCM 11 + Vũng Tàu 4 = 15).
+        if (target === 'HCM_NAM_SPARE' && chosen !== undefined) {
+          const left = room(chosen);
+          const vungTau = floaters.find(g => !placed.has(g) && floaterName(g) === 'Ngã 4 Vũng Tàu (Ajinomoto)');
+          if (vungTau && vungTau.length <= left && vungTau.length > left - group.length) chosen = undefined;
+        }
         if (chosen !== undefined) break;
+      }
+      // Cụm B đi hai xe: Phước Tân lên nguyên trạm xe đầu, các trạm B nối tiếp theo lộ trình, không tách trạm nào (15/12).
+      if (chosen === undefined && !twoWay && floaterName(group) === 'Phước Tân (Cây xăng Toàn Dung)') {
+        const cars = zoneVehicles[1];
+        const ownB = cars.length === 2 && cars.every(v => perVehicle[v].every(g => classOf(g) === 'B'));
+        const layout: T[][][] = [[group], []];
+        let k = 0;
+        for (const g of by('B')) {
+          if (k === 0 && size(layout[0]) + g.length > caps[cars[0]]) k = 1;
+          layout[k].push(g);
+        }
+        if (ownB && cars.every((v, i) => size(layout[i]) <= caps[v])) {
+          cars.forEach((v, i) => perVehicle[v].splice(0, perVehicle[v].length, ...layout[i]));
+          continue;
+        }
       }
       const real = vehicles.map((_, i) => i).filter(i => !vehicles[i].optional);
       const spare = vehicles.map((_, i) => i).filter(i => vehicles[i].optional);
