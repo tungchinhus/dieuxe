@@ -309,6 +309,19 @@ describe('Xếp xe phụ trội (phu-troi-vehicle-packing)', () => {
       ['Đầu đường Trần Quốc Toản', 1], ['Chùa Long Quang Tự', 3], ['Cổng chào Tân Mai', 1], ['Chung cư Thanh Bình', 1], [HVL, 7]
     );
     const loads = packing.planForFleet(riders, [...fleet('HCM01', 'BH01', 'BH02'), reserve29]).map(summary);
+    // Danh mục còn dư xe 16 chỗ (như trên web) vẫn ra đúng 3 xe 16 + 1 xe 29, không phải 5 xe 16 chỗ.
+    const xe7: PackingFleetVehicle = { plate: 'XE7', routes: [], capacity: 6, reserve: true };
+    for (const extra of [[], [xe7]]) {
+      const full = packing.planForFleet(riders, [...fleet('HCM01', 'BH01', 'BH02', 'BH03', 'Chưa phân tuyến'), reserve29, ...extra]);
+      expect(full.map(summary)).toEqual(loads);
+    }
+    // Một người ghi tên trạm kiểu khác vẫn đi cùng trạm.
+    let renamed = false;
+    const mixed = riders.map(r => (r.tramXe === VUNG_TAU && !renamed ? ((renamed = true), { ...r, tramXe: 'Ngã 4 Vũng tàu' }) : r));
+    expect(packing.planForFleet(mixed, [...fleet('HCM01', 'BH01', 'BH02'), reserve29]).map(l => l.registrations.length)).toEqual([15, 15, 13, 26]);
+    // Người làm qua đêm không chiếm ghế.
+    const night = people(['BV 7B', 1], ['Ngã 4 Vincom', 1]).map(r => ({ ...r, hoTen: `Đêm ${r.hoTen}`, thoiGianKetThuc: 'Qua đêm' }));
+    expect(packing.planForFleet([...riders, ...night], [...fleet('HCM01', 'BH01', 'BH02'), reserve29]).map(summary)).toEqual(loads);
 
     expect(loads.map(total)).toEqual([15, 15, 13, 26]);
     expect(loads[0][VUNG_TAU]).toBe(4);
