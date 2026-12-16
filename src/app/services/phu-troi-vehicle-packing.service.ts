@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { parseTime } from './excel-import-sanitize';
+import { isOvernight, parseTime } from './excel-import-sanitize';
 import { PhuTroiVehicleRouteSortService, SortableRegistration } from './phu-troi-vehicle-route-sort.service';
 import {
   PHU_TROI_FLOATING_ORDER,
@@ -59,7 +59,10 @@ const MIN_VEHICLES = 4;
 const TRIP_GAP_MINUTES = 45;
 const DEFAULT_END_TIME = '19:00';
 /** Chi phí tương đối của taxi: rẻ hơn thêm một xe 16 chỗ, nhưng đổi xe 16 chỗ thành xe 7 chỗ + taxi thì không rẻ hơn. */
-const TAXI_COST = 0.6;
+const TAXI_COST = 0.8;
+/** Mỗi chuyến tối đa 4 xe từ 16 chỗ (HCM, B, C, D); cần hơn thì đổi hai xe 16 chỗ lấy xe 29 chỗ (15/12: 69 người đi 3 xe 16 + 1 xe 29, không phải 5 xe 16). */
+const MAX_SHUTTLES = 4;
+const EXTRA_SHUTTLE_COST = 1.5;
 const TEMP_PLATE = '16C - (chưa gán xe)';
 /** Giá trị tạm khi xe chưa có tài xế (xe tạm, hoặc danh mục xe thiếu thông tin). */
 const DEFAULT_DRIVER_NAME = 'Chưa phân công';
@@ -124,6 +127,8 @@ export class PhuTroiVehiclePackingService {
   constructor(private sortService: PhuTroiVehicleRouteSortService) {}
 
   isSelfCommute(registration: SortableRegistration): boolean {
+    // Giờ về ghi "qua đêm": sáng hôm sau mới về, không có trên phiếu xe (15/12).
+    if (isOvernight(registration.thoiGianKetThuc)) return true;
     const station = this.sortService.fold(registration.tramXe || '');
     // Tự túc, "Ca qua đêm 7h00 sáng hôm sau về": không đi xe đưa đón (PDF xếp chung nhóm tự túc).
     return PHU_TROI_NON_SHUTTLE_STATIONS.some(name => station.startsWith(this.sortService.fold(name)));
@@ -310,7 +315,9 @@ export class PhuTroiVehiclePackingService {
           subset.filter(v => v.optional).length,
           // Chi phí thuê: xe 29 chỗ đắt hơn hai xe 16 chỗ (người dùng 08/12: 26 người tách 2 xe 16 chỗ thay vì 1 xe 29
           // chỗ), nên chỉ lấy xe lớn khi không đủ xe 16 chỗ (01/12). Xe 7 chỗ của công ty rẻ hơn xe 16 chỗ.
-          subset.reduce((n, v) => n + rentalCostOf(v.capacity), 0) + (fits ? 0 : TAXI_COST),
+          subset.reduce((n, v) => n + rentalCostOf(v.capacity), 0) +
+            (fits ? 0 : TAXI_COST) +
+            EXTRA_SHUTTLE_COST * Math.max(0, subset.filter(v => v.capacity >= DEFAULT_CAPACITY).length - MAX_SHUTTLES),
           fits ? 0 : 1,
           fits ? capacity : -capacity,
           -covered,
@@ -764,7 +771,9 @@ export class PhuTroiVehiclePackingService {
     const groups: T[][] = [];
     let lastKey: string | null = null;
     for (const reg of sorted) {
-      const key = this.sortService.fold(reg.tramXe || '');
+      // Trạm trong danh mục viết kiểu nào cũng là một trạm ("Ngã 4 Vũng tàu" = "Ngã 4 Vũng Tàu (Ajinomoto)", 15/12).
+      const rank = this.sortService.stationRank(reg.tramXe || '');
+      const key = rank < PHU_TROI_STATIONS.length ? `#${rank}` : this.sortService.fold(reg.tramXe || '');
       if (key !== lastKey) {
         groups.push([]);
         lastKey = key;

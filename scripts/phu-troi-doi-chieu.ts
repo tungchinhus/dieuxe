@@ -229,6 +229,14 @@ for (const date of recent) {
   const capsKey = (vs: Vehicle[]) => vs.map(v => v.capacity).sort((a, b) => a - b).join(',');
   const fleetOk = capsKey(mine) === capsKey(theirs);
 
+  // 2b) Như web: danh mục còn nhiều xe hơn phiếu, code tự chọn đội xe. Chỉ ghi chú, vì phiếu không cho biết xe nào bận.
+  const extraCars = [15, 15, 15, 15, 15, 15, 15, 28].map(capacity => ({ label: '', capacity, rows: [] }));
+  const webPlan = buildOvertimeBlocks(routeGroups, buildDefaultVehicleAssignments(routeGroups, catalogOfDay(extraCars)), packing, sort).map(b => ({
+    label: b.header,
+    capacity: capOfHeader(b.header),
+    names: b.rows.map(r => r.hoTen),
+  }));
+
   // 3) Cùng đội xe như PDF: chỉ đo phần chia người.
   const sameFleet = packing.planForFleet(
     people,
@@ -262,6 +270,8 @@ for (const date of recent) {
   const countOk = mine.filter(v => v.names.length).length === theirs.filter(v => v.names.length).length;
   const issues = [...(countOk ? [] : [`số xe khác: code ${fleetText(mine)} | PDF ${fleetText(theirs)}`]), ...cmp.issues];
   const notes = [...(fleetOk || !countOk ? [] : [`loại xe khác (không tính lỗi): code ${fleetText(mine)} | PDF ${fleetText(theirs)}`]), ...cmp.notes];
+  const webFleet = capsKey(webPlan.filter(v => v.capacity > 6));
+  if (webFleet !== capsKey(theirs.filter(v => v.capacity > 6))) notes.push(`danh mục đủ xe thì code chọn đội xe khác: ${fleetText(webPlan)} | PDF ${fleetText(theirs)}`);
   results.push({
     date,
     pdf: path.basename(file),
