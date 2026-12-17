@@ -4,7 +4,7 @@
     {
       "so": "1",
       "nhom": "Chọn xe",
-      "noiDung": "Người tự túc, ca qua đêm không lên xe đưa đón.",
+      "noiDung": "Người tự túc, ca qua đêm (tên trạm hoặc giờ về ghi \"qua đêm\") không lên xe đưa đón.",
       "nguon": "các phiếu cũ"
     },
     {
@@ -20,9 +20,15 @@
       "nguon": "xác nhận 30/11"
     },
     {
+      "so": "3b",
+      "nhom": "Chọn xe",
+      "noiDung": "Giờ về trễ hơn 19:00 từ 45 phút trở lên (vd. 20:00) thì đi chuyến khác, xe riêng (không chung xe với chuyến 19:00), chuyến đông nhất chọn xe trước. Giờ về sớm hơn hoặc bằng 19:00 (vd. 18:00) và lệch dưới 45 phút (vd. 19:15) vẫn đi chung chuyến 19:00. Hết xe thì chuyến sau in xe tạm \"chưa gán xe\".",
+      "nguon": "10/12, 17/12"
+    },
+    {
       "so": "4",
       "nhom": "Chọn xe",
-      "noiDung": "Chọn đội xe rẻ nhất, không phải ít xe nhất: thuê một xe 29 chỗ đắt hơn hai xe 16 chỗ, nên đủ xe 16 chỗ thì tách ra các xe 16 chỗ (vd. 26 người đi 2 xe 16 chỗ, không dồn lên một xe 29 chỗ). Xe 29 chỗ chỉ lấy khi không đủ xe 16 chỗ (01/12: có 3 xe 16 chỗ cho 58 người → 16 + 16 + 29). Chi phí so sánh trong code: xe 7 chỗ công ty 0,5; xe 16 chỗ 1; xe 29 chỗ 2,2; xe 45 chỗ 3,5.",
+      "noiDung": "Chọn đội xe rẻ nhất, không phải ít xe nhất: thuê một xe 29 chỗ đắt hơn hai xe 16 chỗ, nên đủ xe 16 chỗ thì tách ra các xe 16 chỗ (vd. 26 người đi 2 xe 16 chỗ, không dồn lên một xe 29 chỗ). Xe 29 chỗ chỉ lấy khi không đủ xe 16 chỗ (01/12: có 3 xe 16 chỗ cho 58 người → 16 + 16 + 29). Chi phí so sánh trong code: taxi 0,8; xe 7 chỗ công ty 0,5; xe 16 chỗ 1; xe 29 chỗ 2,2; xe 45 chỗ 3,5.",
       "nguon": "01/12, người dùng 08/12"
     },
     {
@@ -70,8 +76,14 @@
     {
       "so": "9b",
       "nhom": "Chia người",
-      "noiDung": "Các cụm được chia cho xe theo thứ tự HCM → B → C → D, xe nhỏ trước, xe lớn sau: xe 29 chỗ về cụm C + D.",
-      "nguon": "01/12"
+      "noiDung": "Các cụm được chia cho xe theo thứ tự HCM → B → C → D, xe nhỏ trước, xe lớn sau: xe 29 chỗ về cụm C + D khi C + D ≥ B (01/12, 15/12).",
+      "nguon": "01/12, 15/12"
+    },
+    {
+      "so": "9b'",
+      "nhom": "Chia người",
+      "noiDung": "Đội 4 xe có một xe 29 chỗ (3 xe 16 + 1 xe 29): nếu cụm B vượt 1 xe 16 chỗ và đông hơn C + D (17/12: B 21 > C + D 19) thì xe 29 chỗ chở cụm B, còn C và D mỗi cụm đi một xe 16 chỗ. Suy ra từ một ngày.",
+      "nguon": "17/12"
     },
     {
       "so": "9c",
@@ -90,6 +102,36 @@
       "nhom": "Chia người",
       "noiDung": "Ngày 4 xe 16 chỗ (HCM, B, C, D mỗi cụm một xe) thay cho 9d với Long Bình Tân, Bến Gỗ, Vũng Tàu: chọn các trạm (nguyên trạm) lên xe HCM sao cho xe HCM đầy nhất mà vẫn chừa 1 ghế (tối đa 14); chỉ lấp đủ 15 khi không thì có người dư. Ngang nhau thì ưu tiên trạm xếp trước (Long Bình Tân, Bến Gỗ, Vũng Tàu). Trạm không lên xe HCM: Vũng Tàu đi xe D rồi xe C; Phước Tân như 9d; Long Bình Tân, Bến Gỗ đi xe C hoặc D, xe nào còn nhiều chỗ hơn; không bao giờ sang xe cụm B.",
       "nguon": "02–04/12, 08/12"
+    },
+    {
+      "so": "9d''",
+      "nhom": "Chia người",
+      "noiDung": "Ngày 4 xe 16 chỗ: nếu chia được để mọi xe còn dư ít nhất 1 ghế thì chia như vậy; chỉ khi không còn cách nào khác mới cho trạm Cổng 11 (đầu tuyến cụm B) sang xe HCM. Ngoại lệ duy nhất của việc cụm B không đi chung xe HCM; suy ra từ một ngày.",
+      "nguon": "10/12"
+    },
+    {
+      "so": "4b",
+      "nhom": "Chia người",
+      "noiDung": "Mỗi chuyến tối đa 4 xe từ 16 chỗ. Khi 4 xe 16 chỗ không chở hết (> 60 người) và có xe 29 chỗ thì đổi sang 3 xe 16 chỗ + 1 xe 29 chỗ, không gọi taxi hay xe 16 chỗ thứ năm; đội xe này đầy (73 khách) mà vẫn dư vài người thì người dư đi taxi.",
+      "nguon": "15/12, 17/12"
+    },
+    {
+      "so": "9f",
+      "nhom": "Chia người",
+      "noiDung": "Ngày có xe 29 chỗ: Bến Gỗ nhường xe HCM cho trạm Vũng Tàu nếu xe HCM không đủ chỗ cho cả hai; khi đó Bến Gỗ đi xe 29 chỗ. Suy ra từ một ngày.",
+      "nguon": "15/12"
+    },
+    {
+      "so": "9g",
+      "nhom": "Chia người",
+      "noiDung": "Cụm B đi hai xe 16 chỗ riêng: Phước Tân lên nguyên trạm xe B đầu, các trạm B nối tiếp theo lộ trình đến khi hết chỗ, phần còn lại đi xe B sau; không tách trạm. Suy ra từ một ngày.",
+      "nguon": "15/12"
+    },
+    {
+      "so": "9h",
+      "nhom": "Chia người",
+      "noiDung": "Đội 4 xe có xe 29 chỗ cho cụm B (16 HCM, 29 B, 16 C, 16 D): Phước Tân lên xe 29 chỗ cụm B; Long Bình Tân ưu tiên xe C (rồi D), Vũng Tàu và Bến Gỗ ưu tiên xe D (rồi C) để xe C/D đón trọn trạm Biên Hòa nếu đủ chỗ, xe HCM chỉ chạy tuyến HCM. Suy ra từ một ngày.",
+      "nguon": "17/12"
     },
     {
       "so": "9e",
@@ -112,8 +154,8 @@
     {
       "so": "12",
       "nhom": "Trình bày",
-      "noiDung": "Trạm viết đầy đủ hay viết tắt là một (Bệnh viện = BV, Giáo xứ = GX, Chung cư = CC…).",
-      "nguon": "01/12"
+      "noiDung": "Trạm viết đầy đủ hay viết tắt là một (Bệnh viện = BV, Giáo xứ = GX, Chung cư = CC…); các tên đồng nghĩa khi nhập liệu được gom chung về tên trạm chuẩn: Ngã Tư Vũng Tàu → Ngã 4 Vũng Tàu (Ajinomoto), Hai Bà Trưng → Hai Bà Trưng-ĐBP, Gò Vấp → Chợ Gò Vấp.",
+      "nguon": "01/12, 17/12"
     },
     {
       "so": "13",

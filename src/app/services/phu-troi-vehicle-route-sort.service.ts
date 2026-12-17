@@ -1,5 +1,10 @@
 import { Injectable } from '@angular/core';
-import { PHU_TROI_STATION_ORDER } from './phu-troi-station-zones';
+import {
+  PHU_TROI_STATION_ORDER,
+  canonicalStationKey,
+  canonicalStationName,
+  foldPhuTroiText,
+} from './phu-troi-station-zones';
 
 export interface SortableRegistration {
   hoTen?: string;
@@ -12,17 +17,6 @@ export interface SortableRegistration {
  * Logic riêng: thứ tự trạm dọc lộ trình thực tế (phụ trời), không dùng chung với PdfExportService.
  * Danh mục trạm lấy từ mẫu Excel/PDF phụ trời; có thể bổ sung thêm chuỗi vào ORDER.
  */
-/** Cách viết đầy đủ → viết tắt, để "Bệnh viện 7B" và "BV 7B" là cùng một trạm (áp dụng trên chuỗi đã bỏ dấu). */
-const STATION_ABBREVIATIONS: readonly [RegExp, string][] = [
-  [/\bbenh vien\b/g, 'bv'],
-  [/\bgiao xu\b/g, 'gx'],
-  [/\bnga ba\b/g, 'nga 3'],
-  [/\bnga tu\b/g, 'nga 4'],
-  [/\bchung cu\b/g, 'cc'],
-  [/\btieu hoc\b/g, 'th'],
-  [/\buy ban nhan dan\b/g, 'ubnd'],
-];
-
 @Injectable({ providedIn: 'root' })
 export class PhuTroiVehicleRouteSortService {
   /**
@@ -38,22 +32,17 @@ export class PhuTroiVehicleRouteSortService {
 
   /** Chuẩn hóa để so khớp tên trạm (bỏ dấu, thường, gộp khoảng trắng). */
   fold(text: string): string {
-    if (!text) return '';
-    let s = text.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
-    s = s.toLowerCase().replace(/\s+/g, ' ').trim();
-    return s;
+    return foldPhuTroiText(text);
   }
 
-  /** Khóa so khớp trạm: như fold, thêm quy đổi cách viết đầy đủ về viết tắt. */
+  /** Khóa so khớp trạm: như fold, thêm quy đổi viết tắt và gom các tên đồng nghĩa về cùng một khóa. */
   stationKey(tramXe: string): string {
-    return STATION_ABBREVIATIONS.reduce((s, [full, short]) => s.replace(full, short), this.fold(tramXe));
+    return canonicalStationKey(tramXe);
   }
 
-  /** Tên trạm in trên phiếu: trạm có trong danh mục (kể cả viết khác kiểu viết tắt) thì ghi theo danh mục. */
+  /** Tên trạm in trên phiếu: trạm có trong danh mục (kể cả viết tắt hoặc tên đồng nghĩa) thì ghi theo danh mục. */
   stationName(tramXe: string): string {
-    const key = this.stationKey(tramXe);
-    const known = PhuTroiVehicleRouteSortService.STATION_ORDER.find(o => this.stationKey(o) === key);
-    return known ?? tramXe.trim();
+    return canonicalStationName(tramXe);
   }
 
   /**
@@ -103,7 +92,7 @@ export class PhuTroiVehicleRouteSortService {
     const out: string[] = [];
     const seen = new Set<string>();
     for (const r of sorted) {
-      const st = (r.tramXe || '').trim();
+      const st = this.stationName(r.tramXe || '');
       if (!st || seen.has(st)) continue;
       seen.add(st);
       out.push(st);

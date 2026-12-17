@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { RouteDetailService } from './route-detail.service';
 import { RouteDetail } from '../models/route-detail.model';
+import { canonicalStationName } from './phu-troi-station-zones';
 
 @Injectable({
   providedIn: 'root'
@@ -23,6 +24,7 @@ export class StationRouteMappingService {
     routeDetails.forEach(detail => {
       this.stationRouteMap.set(detail.tenDiemDon.toLowerCase(), detail.maTuyenXe);
       this.stationRouteMap.set(this.normalizeStationName(detail.tenDiemDon), detail.maTuyenXe);
+      this.stationRouteMap.set(this.normalizeStationName(canonicalStationName(detail.tenDiemDon)), detail.maTuyenXe);
     });
     this.isLoaded = true;
     this.isLoading = false;
@@ -48,6 +50,7 @@ export class StationRouteMappingService {
       this.routeDetails.forEach(detail => {
         this.stationRouteMap.set(detail.tenDiemDon.toLowerCase(), detail.maTuyenXe);
         this.stationRouteMap.set(this.normalizeStationName(detail.tenDiemDon), detail.maTuyenXe);
+        this.stationRouteMap.set(this.normalizeStationName(canonicalStationName(detail.tenDiemDon)), detail.maTuyenXe);
       });
       this.isLoaded = true;
     } catch (error) {
@@ -64,7 +67,13 @@ export class StationRouteMappingService {
   getRouteForStation(stationName: string): string | null {
     if (!this.isLoaded) return null;
     const normalizedStation = this.normalizeStationName(stationName);
-    return this.stationRouteMap.get(normalizedStation) || this.stationRouteMap.get(stationName.toLowerCase()) || null;
+    const canonicalNormalized = this.normalizeStationName(canonicalStationName(stationName));
+    return (
+      this.stationRouteMap.get(normalizedStation) ||
+      this.stationRouteMap.get(canonicalNormalized) ||
+      this.stationRouteMap.get(stationName.toLowerCase()) ||
+      null
+    );
   }
 
   isStationInRoute(stationName: string, routeCode: string): boolean {
@@ -95,10 +104,19 @@ export class StationRouteMappingService {
       .forEach(detail => {
         stationOrderMap.set(detail.tenDiemDon.toLowerCase(), detail.thuTu || 0);
         stationOrderMap.set(this.normalizeStationName(detail.tenDiemDon), detail.thuTu || 0);
+        stationOrderMap.set(this.normalizeStationName(canonicalStationName(detail.tenDiemDon)), detail.thuTu || 0);
       });
     return employees.sort((a, b) => {
-      const orderA = stationOrderMap.get(a.tramXe?.toLowerCase()) || stationOrderMap.get(this.normalizeStationName(a.tramXe)) || 999;
-      const orderB = stationOrderMap.get(b.tramXe?.toLowerCase()) || stationOrderMap.get(this.normalizeStationName(b.tramXe)) || 999;
+      const orderA =
+        stationOrderMap.get(a.tramXe?.toLowerCase()) ||
+        stationOrderMap.get(this.normalizeStationName(a.tramXe)) ||
+        stationOrderMap.get(this.normalizeStationName(canonicalStationName(a.tramXe))) ||
+        999;
+      const orderB =
+        stationOrderMap.get(b.tramXe?.toLowerCase()) ||
+        stationOrderMap.get(this.normalizeStationName(b.tramXe)) ||
+        stationOrderMap.get(this.normalizeStationName(canonicalStationName(b.tramXe))) ||
+        999;
       return orderA - orderB;
     });
   }

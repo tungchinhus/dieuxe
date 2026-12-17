@@ -331,6 +331,49 @@ describe('Xếp xe phụ trội (phu-troi-vehicle-packing)', () => {
     expect(loads[3][LONG_BINH_TAN]).toBe(2);
   });
 
+  it('17/12: về 18:00 đi chung chuyến 19:00; cụm B > C+D nên xe 29 chỗ chở cụm B + Phước Tân, C và D mỗi cụm một xe 16 chỗ', () => {
+    const c11 = 'Cổng 11 (Cây xăng Thành Thái Thịnh)';
+    const riders = people(
+      ['Ngã 4 Thủ Đức', 2], ['RMK', 2], ['Hàng Xanh (Gần Văn Thánh)', 1], ['Bà Chiểu', 1], ['Chợ Gò Vấp', 4],
+      [PHUOC_TAN, 6], [c11, 1], ['Công viên Tam Hiệp', 3], ['BV Đồng Nai', 5], ['Nhà trẻ Hoa Sen', 2],
+      ['BV 7B', 5], ['BV Tâm Hồng Phước', 4], ['Giáo xứ Đại Lộ', 1],
+      [BEN_GO, 1], [VUNG_TAU, 6], ['Chung cư Thanh Bình', 1], [HVL, 5], ['Ngã 3 Hãng dầu', 1],
+      [LONG_BINH_TAN, 3], ['Ngã 3 An Bình', 3], ['Trường Tiểu học An Bình', 4], ['Đầu đường Trần Quốc Toản', 1],
+      ['Chùa Long Quang Tự', 3], ['Cổng chào Tân Mai', 1]
+    ).concat([{ hoTen: 'Sớm 1', tramXe: 'Hai Bà Trưng', thoiGianKetThuc: '18:00' }]);
+
+    const loads = packing.planForFleet(
+      riders,
+      [...fleet('HCM01', 'BH01', 'BH02', 'BH03', 'Chưa phân tuyến'), reserve29]
+    );
+    const sums = loads.map(summary);
+
+    expect(loads.map(l => l.registrations.length)).toEqual([11, 27, 15, 14]);
+    expect(sums[0]['Hai Bà Trưng']).toBe(1);
+    expect(sums[1][PHUOC_TAN]).toBe(6);
+    expect(sums[2][LONG_BINH_TAN]).toBe(3);
+    expect(sums[3][BEN_GO]).toBe(1);
+    expect(sums[3][VUNG_TAU]).toBe(6);
+
+    // 65 người (> 60, tức vượt 4 xe 16 chỗ): dùng 3 xe 16 + 1 xe 29 thay vì 4 xe 16 + taxi (Excel 17/12).
+    const sixtyFive = riders.slice(0, riders.length - 2);
+    const loads65 = packing.planForFleet(
+      sixtyFive,
+      [...fleet('HCM01', 'BH01', 'BH02', 'BH03', 'Chưa phân tuyến'), reserve29]
+    );
+    expect(taxisOf(loads65).length).toBe(0);
+    expect(loads65.length).toBe(4);
+    expect(loads65[1].plateDisplay).toBe('XE29');
+
+    // 74 người: 3 xe 16 + 1 xe 29 đầy, dư 1 người đi taxi; không lấy xe 16 chỗ thứ năm.
+    const loads74 = packing.planForFleet(
+      riders.concat(people(['Trường Tiểu học An Bình', 7]).map(r => ({ ...r, hoTen: `Thêm ${r.hoTen}` }))),
+      [...fleet('HCM01', 'BH01', 'BH02', 'BH03', 'Chưa phân tuyến'), reserve29]
+    );
+    expect(vehiclesOf(loads74).length).toBe(4);
+    expect(taxisOf(loads74).map(l => l.registrations.length)).toEqual([1]);
+  });
+
   it('xe lớn gán tuyến đứng đâu trong đội xe thì vẫn về cụm C + D (01/12)', () => {
     const xe29: PackingFleetVehicle = { plate: 'XE29', routes: ['BH01'], capacity: 28 };
     const loads = packing.planForFleet(day0112(), [fleet('HCM01')[0], xe29, fleet('BH02')[0]]);
@@ -371,9 +414,27 @@ describe('Xếp xe phụ trội (phu-troi-vehicle-packing)', () => {
     expect(loads.map(l => l.routeLabel)).toEqual(['HCM01', 'BH01']);
   });
 
-  it('viết đầy đủ hay viết tắt vẫn là cùng một trạm', () => {
+  it('viết đầy đủ hay viết tắt và các cặp tên đồng nghĩa vẫn là cùng một trạm', () => {
     expect(sort.stationName('Bệnh viện 7B')).toBe('BV 7B');
     expect(sort.stationName('Đinh Tiên Hoàng-ĐBP')).toBe('Đinh Tiên Hoàng-ĐBP');
+
+    expect(sort.stationName('Ngã Tư Vũng Tàu')).toBe('Ngã 4 Vũng Tàu (Ajinomoto)');
+    expect(sort.stationName('Ngã 4 Vũng Tàu')).toBe('Ngã 4 Vũng Tàu (Ajinomoto)');
+    expect(sort.stationName('Hai Bà Trưng')).toBe('Hai Bà Trưng-ĐBP');
+    expect(sort.stationName('Hai Bà Trưng - ĐBP')).toBe('Hai Bà Trưng-ĐBP');
+    expect(sort.stationName('Gò Vấp')).toBe('Chợ Gò Vấp');
+
+    // Khi sắp xếp, hai cách ghi cùng trạm được gom chung và sắp theo họ tên.
+    const mixed = sort.sortRegistrations([
+      { hoTen: 'Trần B', tramXe: 'Gò Vấp' },
+      { hoTen: 'An A', tramXe: 'Chợ Gò Vấp' },
+      { hoTen: 'Vũ D', tramXe: 'Hai Bà Trưng-ĐBP' },
+      { hoTen: 'Bùi C', tramXe: 'Hai Bà Trưng' },
+      { hoTen: 'Phạm F', tramXe: 'Ngã Tư Vũng Tàu' },
+      { hoTen: 'Đỗ E', tramXe: 'Ngã 4 Vũng Tàu (Ajinomoto)' },
+    ]);
+    expect(mixed.map(r => r.hoTen)).toEqual(['Đỗ E', 'Phạm F', 'Bùi C', 'Vũ D', 'An A', 'Trần B']);
+    expect(sort.uniqueStationsInOrder(mixed)).toEqual(['Ngã 4 Vũng Tàu (Ajinomoto)', 'Hai Bà Trưng-ĐBP', 'Chợ Gò Vấp']);
   });
 
   it('thứ tự đón theo lịch trình: RMK, Cát Lái, Hàng Xanh, Hai Bà Trưng', () => {

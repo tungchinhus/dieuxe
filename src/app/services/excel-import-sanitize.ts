@@ -1,5 +1,7 @@
+import { canonicalStationName } from './phu-troi-station-zones';
+
 /**
- * Làm sạch dữ liệu giờ / số điện thoại khi nhập Excel và khi xuất phiếu.
+ * Làm sạch dữ liệu giờ / số điện thoại / tên trạm khi nhập Excel và khi xuất phiếu.
  * File nhập của các phòng ban không cùng bố cục (có file thêm cột mã NV, SĐT lưu dạng số mất số 0 đầu,
  * ô giờ ghi "15h45" hoặc ghi chú), nên không được suy giờ từ một chuỗi bất kỳ.
  */
@@ -289,7 +291,7 @@ export function validateRegistrationSheet(rows: unknown[][]): SheetValidation {
     parsed.push({
       rowIndex: i,
       hoTen,
-      tramXe,
+      tramXe: canonicalStationName(tramXe),
       dienThoai,
       tu,
       den,

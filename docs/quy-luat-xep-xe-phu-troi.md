@@ -11,7 +11,7 @@ Tài liệu cộng dồn: mỗi ngày có phiếu đúng mới thì đối chi�
 | 1 | Người tự túc, ca qua đêm (tên trạm hoặc giờ về ghi "qua đêm") không lên xe đưa đón. | các phiếu cũ |
 | 2 | Tổng số người vừa một xe 16 chỗ (15 khách) thì gom một chuyến, nhưng chỉ khi cùng hướng hoặc các hướng gom được: hướng BV Đồng Nai – Đại Lộ (cụm B) không bao giờ chung xe với hướng HCM; hướng An Bình – Huỳnh Văn Lũy (C, D) gom được với một trong hai. Một xe chở nhiều hướng chỉ khi chở hết, không gom rồi cho người dư đi taxi. | xác nhận 30/11, sửa theo người xếp xe 07/12 |
 | 3 | Dùng ít xe nhất. Dư tối đa 6 người thì đi taxi, từ 7 người thì thêm xe. | xác nhận 30/11 |
-| 3b | Giờ về khác nhau thì đi chuyến khác, xe riêng (không chung xe với chuyến 19:00), chuyến đông nhất chọn xe trước. Lệch dưới 45 phút (vd. 19:15) vẫn chung chuyến. Hết xe thì chuyến sau in xe tạm "chưa gán xe". | 10/12 |
+| 3b | Giờ về trễ hơn 19:00 từ 45 phút trở lên (vd. 20:00) thì đi chuyến khác, xe riêng (không chung xe với chuyến 19:00), chuyến đông nhất chọn xe trước. Giờ về sớm hơn hoặc bằng 19:00 (vd. 18:00) và lệch dưới 45 phút (vd. 19:15) vẫn đi chung chuyến 19:00. Hết xe thì chuyến sau in xe tạm "chưa gán xe". | 10/12, 17/12 |
 | 4 | Chọn đội xe rẻ nhất, không phải ít xe nhất: thuê một xe 29 chỗ đắt hơn hai xe 16 chỗ, nên đủ xe 16 chỗ thì tách ra các xe 16 chỗ (vd. 26 người đi 2 xe 16 chỗ, không dồn lên một xe 29 chỗ). Xe 29 chỗ chỉ lấy khi không đủ xe 16 chỗ (01/12: có 3 xe 16 chỗ cho 58 người → 16 + 16 + 29). Chi phí so sánh trong code: taxi 0,8; xe 7 chỗ công ty 0,5; xe 16 chỗ 1; xe 29 chỗ 2,2; xe 45 chỗ 3,5. | 01/12, người dùng 08/12 |
 | 5 | Xe 45 chỗ không tự lấy, kể cả gán cho tuyến; hết xe 16/29 chỗ thì in xe tạm "chưa gán xe". | 01/12, đối chiếu 07/12 |
 | 5b | Một xe lớn (29/45 chỗ), dù dự bị hay đã gán tuyến, không thay hai xe của hai hướng. | 30/11, đối chiếu 07/12 |
@@ -25,14 +25,16 @@ Tài liệu cộng dồn: mỗi ngày có phiếu đúng mới thì đối chi�
 | 7 | Ngày 2 xe: một xe đi HCM (kèm trạm linh động), một xe đi Biên Hòa. Hướng An Bình – Huỳnh Văn Lũy (cụm C, D) đi chung xe HCM nếu xe HCM chở hết, khi đó xe Biên Hòa chỉ chạy hướng BV Đồng Nai – Đại Lộ. | 30/11, 07/12 |
 | 8 | Trạm dùng chung (Phước Tân, Bến Gỗ, Long Bình Tân, Vũng Tàu) lấp ghế còn trống, nên trạm này có thể đi xe HCM. | 30/11, 01/12 |
 | 9 | Đông người thì chia theo cụm trạm: HCM, Cổng 11 → Đại Lộ, An Bình → Vincom, Hãng dầu → Bưu điện Tỉnh. Hai cụm ít người đi chung một xe. | các phiếu cũ, 01/12 |
-| 9b | Các cụm được chia cho xe theo thứ tự HCM → B → C → D, xe nhỏ trước, xe lớn sau: xe 29 chỗ về cụm C + D. | 01/12 |
+| 9b | Các cụm được chia cho xe theo thứ tự HCM → B → C → D, xe nhỏ trước, xe lớn sau: xe 29 chỗ về cụm C + D khi C + D ≥ B (01/12, 15/12). | 01/12, 15/12 |
+| 9b' | Đội 4 xe có một xe 29 chỗ (3 xe 16 + 1 xe 29): nếu cụm B vượt 1 xe 16 chỗ và đông hơn C + D (17/12: B 21 > C + D 19) thì xe 29 chỗ chở cụm B, còn C và D mỗi cụm đi một xe 16 chỗ. Suy ra từ một ngày. | 17/12 |
 | 9c | Ngày 4 xe 16 chỗ: HCM, B (Cổng 11 → Đại Lộ), C (An Bình → Tân Mai), D (CC Thanh Bình, Huỳnh Văn Lũy) kèm Phước Tân và Vũng Tàu. | 02–04/12 |
 | 9d | Trạm linh động xếp theo thứ tự Long Bình Tân, Bến Gỗ, Vũng Tàu, Phước Tân. Long Bình Tân: xe 29 chỗ của cụm C; cụm C đi xe 16 chỗ thì xe HCM hoặc xe C, xe nào còn nhiều chỗ hơn (bằng thì HCM). Bến Gỗ: như Long Bình Tân khi cụm C đi xe 16 chỗ, không thì xe HCM nếu còn dư ghế. Vũng Tàu: xe HCM nếu vừa cả trạm, không thì xe D. Phước Tân: xe HCM nếu vừa, không thì xe còn nhiều chỗ nhất. | 30/11–04/12 |
 | 9d' | Ngày 4 xe 16 chỗ (HCM, B, C, D mỗi cụm một xe) thay cho 9d với Long Bình Tân, Bến Gỗ, Vũng Tàu: chọn các trạm (nguyên trạm) lên xe HCM sao cho xe HCM đầy nhất mà vẫn chừa 1 ghế (tối đa 14); chỉ lấp đủ 15 khi không thì có người dư. Ngang nhau thì ưu tiên trạm xếp trước (Long Bình Tân, Bến Gỗ, Vũng Tàu). Trạm không lên xe HCM: Vũng Tàu đi xe D rồi xe C; Phước Tân như 9d; Long Bình Tân, Bến Gỗ đi xe C hoặc D, xe nào còn nhiều chỗ hơn; không bao giờ sang xe cụm B. | 02–04/12, 08/12 |
 | 9d'' | Ngày 4 xe 16 chỗ: nếu chia được để mọi xe còn dư ít nhất 1 ghế thì chia như vậy; chỉ khi không còn cách nào khác mới cho trạm Cổng 11 (đầu tuyến cụm B) sang xe HCM. Ngoại lệ duy nhất của việc cụm B không đi chung xe HCM; suy ra từ một ngày. | 10/12 |
-| 4b | Mỗi chuyến tối đa 4 xe từ 16 chỗ trở lên. Bốn xe 16 chỗ không đủ (kể cả taxi) thì đổi hai xe 16 chỗ lấy một xe 29 chỗ, không thêm xe 16 chỗ thứ năm. Suy ra từ một ngày. | 15/12 |
+| 4b | Mỗi chuyến tối đa 4 xe từ 16 chỗ. Khi 4 xe 16 chỗ không chở hết (> 60 người) và có xe 29 chỗ thì đổi sang 3 xe 16 chỗ + 1 xe 29 chỗ, không gọi taxi hay xe 16 chỗ thứ năm; đội xe này đầy (73 khách) mà vẫn dư vài người thì người dư đi taxi. | 15/12, 17/12 |
 | 9f | Ngày có xe 29 chỗ: Bến Gỗ nhường xe HCM cho trạm Vũng Tàu nếu xe HCM không đủ chỗ cho cả hai; khi đó Bến Gỗ đi xe 29 chỗ. Suy ra từ một ngày. | 15/12 |
 | 9g | Cụm B đi hai xe 16 chỗ riêng: Phước Tân lên nguyên trạm xe B đầu, các trạm B nối tiếp theo lộ trình đến khi hết chỗ, phần còn lại đi xe B sau; không tách trạm. Suy ra từ một ngày. | 15/12 |
+| 9h | Đội 4 xe có xe 29 chỗ cho cụm B (16 HCM, 29 B, 16 C, 16 D): Phước Tân lên xe 29 chỗ cụm B; Long Bình Tân ưu tiên xe C (rồi D), Vũng Tàu và Bến Gỗ ưu tiên xe D (rồi C) để xe C/D đón trọn trạm Biên Hòa nếu đủ chỗ, xe HCM chỉ chạy tuyến HCM. Suy ra từ một ngày. | 17/12 |
 | 9e | Quá tải mà không trạm linh động nào chuyển nguyên được thì tách người dư từ trạm linh động đông nhất. | 02/12 |
 | 10 | Không đủ chỗ: chuyển người ở trạm dùng chung sang xe còn chỗ trước, cuối cùng người ở trạm gần công ty nhất đi taxi. | xác nhận 30/11 |
 
@@ -41,7 +43,7 @@ Tài liệu cộng dồn: mỗi ngày có phiếu đúng mới thì đối chi�
 | # | Quy luật | Nguồn |
 |---|---|---|
 | 11 | Đón theo thứ tự trạm dọc đường; cùng trạm thì theo họ tên. | 30/11, 01/12 |
-| 12 | Trạm viết đầy đủ hay viết tắt là một (Bệnh viện = BV, Giáo xứ = GX, Chung cư = CC…). | 01/12 |
+| 12 | Trạm viết đầy đủ hay viết tắt là một (Bệnh viện = BV, Giáo xứ = GX, Chung cư = CC…); các tên đồng nghĩa khi nhập liệu được gom chung về tên trạm chuẩn: Ngã Tư Vũng Tàu → Ngã 4 Vũng Tàu (Ajinomoto), Hai Bà Trưng → Hai Bà Trưng-ĐBP, Gò Vấp → Chợ Gò Vấp. | 01/12, 17/12 |
 | 13 | Excel và PDF: tiêu đề và ngày chỉ ghi một lần ở đầu; mỗi xe một trang in, có hàng tên cột và dòng tuyến. | yêu cầu 01/12 |
 
 ## 2. Chưa có đủ dữ liệu
@@ -142,6 +144,17 @@ Code trước khi sửa dồn cả 59 người vào 4 xe, không để ý giờ 
 Code trước khi sửa cho Bến Gỗ lên xe HCM nên Vũng Tàu không còn vừa, và tách Phước Tân ra hai xe. Rút ra quy luật 9f và 9g.
 
 File Excel xuất từ web cùng ngày vẫn lệch vì ba lý do mà đối chiếu bằng đúng xe của phiếu không thấy: người có giờ về "Qua đêm" vẫn được xếp ghế (quy luật 1), danh mục còn nhiều xe 16 chỗ nên code lấy 5 xe 16 chỗ (quy luật 4b), và một trạm viết hai kiểu tên bị tính là hai trạm (quy luật 12). Script đối chiếu nay ghi chú thêm đội xe code chọn khi danh mục đủ xe.
+
+### 17/12/2026: 67 người, 3 xe 16 chỗ + 1 xe 29 chỗ
+
+| Xe | Số người | Trạm theo thứ tự đón (số người) |
+|---|---|---|
+| HCM, 16 chỗ | 11 | Thủ Đức 2, RMK 2, Hàng Xanh 1, Hai Bà Trưng-ĐBP 1 (18:00), Bà Chiểu 1, Chợ Gò Vấp 4 |
+| B, 29 chỗ | 27 | Phước Tân 6, Cổng 11 1, Tam Hiệp 3, BV Đồng Nai 5, Hoa Sen 2, BV 7B 5, Tâm Hồng Phước 4, Đại Lộ 1 |
+| D, 16 chỗ | 14 | Bến Gỗ 1, Vũng Tàu 6, CC Thanh Bình 1, Huỳnh Văn Lũy 5, Hãng dầu 1 |
+| C, 16 chỗ | 15 | Long Bình Tân 3, An Bình 3, TH An Bình 4, Trần Quốc Toản 1, Long Quang Tự 3, Tân Mai 1 |
+
+Code trước khi sửa tách người ghi giờ về 18:00 ra xe riêng (Excel xuất tách 6 người về 18:00 sang 2 xe thêm; đối chiếu PDF tách 1 người về 18:00 ra xe thứ 5), đồng thời luôn xếp xe 29 chỗ về cụm C + D thay vì cụm B. Rút ra cập nhật quy luật 3b, 4b và thêm quy luật 9b', 9h.
 
 ## 4. Đối chiếu tự động hằng ngày
 

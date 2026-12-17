@@ -20,6 +20,7 @@ import { DuplicateDataDialogComponent } from './duplicate-data-dialog/duplicate-
 import { ImportErrorDialogComponent } from './import-error-dialog.component';
 import { ImportFormatErrorDialogComponent } from './import-format-error-dialog.component';
 import { ImportFormatError, isPersonName } from '../../services/excel-import-sanitize';
+import { canonicalStationKey, canonicalStationName } from '../../services/phu-troi-station-zones';
 import { Registration } from '../../models/registration.model';
 import { ExcelService } from '../../services/excel.service';
 import { VersionService } from '../../services/version.service';
@@ -374,7 +375,7 @@ export class DangKyXeComponent implements OnInit {
         thoiGianBatDau: dangKy.ThoiGianBatDau || '',
         thoiGianKetThuc: dangKy.ThoiGianKetThuc || '',
         maTuyenXe: dangKy.MaTuyenXe || '',
-        tramXe: dangKy.TramXe || '',
+        tramXe: canonicalStationName(dangKy.TramXe || ''),
         noiDungCongViec: dangKy.NoiDungCongViec || '',
         dangKyCom: dangKy.DangKyCom || false
       }));
@@ -786,7 +787,7 @@ export class DangKyXeComponent implements OnInit {
       const allRegistrations = await this.vehicleDataService.layDanhSachDangKyPhanXeHC();
       return allRegistrations.some(reg => 
         reg.HoTen?.toLowerCase().trim() === hoTen?.toLowerCase().trim() && 
-        reg.TramXe?.toLowerCase().trim() === tramXe?.toLowerCase().trim() && 
+        canonicalStationKey(reg.TramXe || '') === canonicalStationKey(tramXe || '') && 
         this.getVietnamDateStringFromTimestamp(reg.NgayDangKy) === ngayDangKy
       );
     } catch (error) {
@@ -816,7 +817,7 @@ export class DangKyXeComponent implements OnInit {
       }
       const dup = allRegistrations.find(item =>
         item.HoTen?.toLowerCase().trim() === reg.hoTen?.toLowerCase().trim() &&
-        item.TramXe?.toLowerCase().trim() === reg.tramXe?.toLowerCase().trim() &&
+        canonicalStationKey(item.TramXe || '') === canonicalStationKey(reg.tramXe || '') &&
         this.getVietnamDateStringFromTimestamp(item.NgayDangKy) === reg.ngayDangKy
       );
       if (dup) {
@@ -1820,7 +1821,7 @@ export class DangKyXeComponent implements OnInit {
           thoiGianBatDau: dangKy.ThoiGianBatDau || '',
           thoiGianKetThuc: dangKy.ThoiGianKetThuc || '',
           maTuyenXe: dangKy.MaTuyenXe || '',
-          tramXe: dangKy.TramXe || '',
+          tramXe: canonicalStationName(dangKy.TramXe || ''),
           noiDungCongViec: dangKy.NoiDungCongViec || '',
           dangKyCom: dangKy.DangKyCom || false
         };
@@ -1900,7 +1901,7 @@ export class DangKyXeComponent implements OnInit {
       
       return allRegistrations.some(reg => 
         reg.HoTen?.toLowerCase().trim() === hoTen?.toLowerCase().trim() && 
-        reg.TramXe?.toLowerCase().trim() === tramXe?.toLowerCase().trim() && 
+        canonicalStationKey(reg.TramXe || '') === canonicalStationKey(tramXe || '') && 
         this.getVietnamDateStringFromTimestamp(reg.NgayDangKy) === ngayDangKy
       );
     } catch (error) {
@@ -1928,7 +1929,7 @@ export class DangKyXeComponent implements OnInit {
       
       const duplicates = allRegistrations.filter(reg => 
         reg.HoTen?.toLowerCase().trim() === hoTen?.toLowerCase().trim() && 
-        reg.TramXe?.toLowerCase().trim() === tramXe?.toLowerCase().trim() && 
+        canonicalStationKey(reg.TramXe || '') === canonicalStationKey(tramXe || '') && 
         this.getVietnamDateStringFromTimestamp(reg.NgayDangKy) === ngayDangKy
       );
 
@@ -2015,7 +2016,7 @@ export class DangKyXeComponent implements OnInit {
         // Check against existing Firebase data for today only
         const existingDuplicate = existingRegistrations.find(existing => 
           existing.HoTen?.toLowerCase().trim() === reg.hoTen?.toLowerCase().trim() && 
-          existing.TramXe?.toLowerCase().trim() === reg.tramXe?.toLowerCase().trim()
+          canonicalStationKey(existing.TramXe || '') === canonicalStationKey(reg.tramXe || '')
         );
         
         if (existingDuplicate) {
@@ -2026,7 +2027,7 @@ export class DangKyXeComponent implements OnInit {
         // Check against other records in the same import batch for today only
         const batchDuplicate = validData.find(valid => 
           valid.hoTen?.toLowerCase().trim() === reg.hoTen?.toLowerCase().trim() && 
-          valid.tramXe?.toLowerCase().trim() === reg.tramXe?.toLowerCase().trim() && 
+          canonicalStationKey(valid.tramXe || '') === canonicalStationKey(reg.tramXe || '') && 
           valid.ngayDangKy === reg.ngayDangKy
         );
         
