@@ -33,7 +33,7 @@ export const PHU_TROI_STATIONS: readonly PhuTroiStation[] = [
   { name: 'Hàng Xanh (Gần Văn Thánh)', cls: 'NAM' },
   { name: 'Hàng Xanh', cls: 'NAM' },
   { name: 'Đinh Tiên Hoàng', cls: 'NAM' },
-  { name: 'Hai Bà Trưng', cls: 'NAM' },
+  { name: 'Hai Bà Trưng-ĐBP', cls: 'NAM' },
   // 16/11 (một xe HCM): Thủ Đức > Lý Tự Trọng > Bà Chiểu > Gò Vấp > Hòa Hảo — Hòa Hảo luôn đón cuối (tháng 5 cũng cuối xe nam).
   { name: 'Trường Lý Tự Trọng', cls: 'BAC' },
   { name: 'Bà Chiểu', cls: 'BAC' },
@@ -119,7 +119,7 @@ export const PHU_TROI_MAX_TAXI_OVERFLOW = 6;
 export const PHU_TROI_ROUTES: Readonly<Record<string, readonly string[]>> = {
   HCM01: [
     'Ngã 3 Bến Gỗ', 'Ngã 3 Long Bình Tân', 'Ngã 4 Thủ Đức', 'RMK', 'Ngã 3 Cát Lái', 'Hàng Xanh (Gần Văn Thánh)',
-    'Đinh Tiên Hoàng', 'Hai Bà Trưng', 'BV Hòa Hảo',
+    'Đinh Tiên Hoàng', 'Hai Bà Trưng-ĐBP', 'BV Hòa Hảo',
   ],
   HCM02: [
     'Ngã 3 Bến Gỗ', 'Ngã 3 Long Bình Tân', 'Ngã 4 Thủ Đức', 'RMK', 'Ngã 3 Cát Lái', 'Hàng Xanh (Gần Văn Thánh)',
@@ -154,3 +154,70 @@ export const PHU_TROI_NON_SHUTTLE_STATIONS: readonly string[] = ['tự túc', 'c
 
 /** Thứ tự đón toàn tuyến. */
 export const PHU_TROI_STATION_ORDER: readonly string[] = PHU_TROI_STATIONS.map(station => station.name);
+
+/**
+ * Các cách viết khác (do nhân viên nhập khi import) được xem là cùng một trạm với tên chuẩn trong PHU_TROI_STATIONS.
+ * Khóa là tên chuẩn trong bảng trên; giá trị là các tên đồng nghĩa (so khớp không phân biệt dấu, hoa thường,
+ * viết tắt hay khoảng trắng quanh dấu gạch ngang).
+ */
+export const PHU_TROI_STATION_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  'Ngã 4 Vũng Tàu (Ajinomoto)': ['Ngã Tư Vũng Tàu', 'Ngã 4 Vũng Tàu'],
+  'Hai Bà Trưng-ĐBP': ['Hai Bà Trưng'],
+  'Chợ Gò Vấp': ['Gò Vấp'],
+};
+
+/** Cách viết đầy đủ → viết tắt, để "Bệnh viện 7B" và "BV 7B" là cùng một trạm (áp dụng trên chuỗi đã bỏ dấu). */
+const STATION_ABBREVIATIONS: readonly [RegExp, string][] = [
+  [/\bbenh vien\b/g, 'bv'],
+  [/\bgiao xu\b/g, 'gx'],
+  [/\bnga ba\b/g, 'nga 3'],
+  [/\bnga tu\b/g, 'nga 4'],
+  [/\bchung cu\b/g, 'cc'],
+  [/\btieu hoc\b/g, 'th'],
+  [/\buy ban nhan dan\b/g, 'ubnd'],
+];
+
+/** Chuẩn hóa chuỗi để so khớp (bỏ dấu, chữ thường, gộp khoảng trắng). */
+export function foldPhuTroiText(text: string): string {
+  if (!text) return '';
+  return text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function rawStationKey(tramXe: string): string {
+  const folded = foldPhuTroiText(tramXe).replace(/\s*-\s*/g, '-');
+  return STATION_ABBREVIATIONS.reduce((s, [full, short]) => s.replace(full, short), folded);
+}
+
+const CANONICAL_STATION_BY_KEY: ReadonlyMap<string, string> = (() => {
+  const map = new Map<string, string>();
+  for (const station of PHU_TROI_STATIONS) {
+    map.set(rawStationKey(station.name), station.name);
+  }
+  for (const [canonical, aliases] of Object.entries(PHU_TROI_STATION_ALIASES)) {
+    for (const alias of aliases) {
+      map.set(rawStationKey(alias), canonical);
+    }
+  }
+  return map;
+})();
+
+/** Tên trạm chuẩn: nếu khớp tên trong bảng (kể cả viết tắt hoặc tên đồng nghĩa khi import) thì trả tên chuẩn. */
+export function canonicalStationName(tramXe: string): string {
+  const trimmed = String(tramXe ?? '').trim();
+  if (!trimmed) return '';
+  return CANONICAL_STATION_BY_KEY.get(rawStationKey(trimmed)) ?? trimmed;
+}
+
+/** Khóa so khớp trạm: đã bỏ dấu, quy đổi viết tắt và gom các tên đồng nghĩa về cùng một khóa. */
+export function canonicalStationKey(tramXe: string): string {
+  const raw = rawStationKey(tramXe);
+  const canonical = CANONICAL_STATION_BY_KEY.get(raw);
+  return canonical ? rawStationKey(canonical) : raw;
+}

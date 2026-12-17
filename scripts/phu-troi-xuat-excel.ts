@@ -46,7 +46,7 @@ function readFile(file: string): { rows: Row[]; date: string | null } {
     if (!/^\d+$/.test(stt) || !isPersonName(hoTen)) continue;
     rows.push({
       hoTen,
-      tramXe: cell(r[IMPORT_COLUMNS.tramXe]),
+      tramXe: sort.stationName(cell(r[IMPORT_COLUMNS.tramXe])),
       dienThoai: normalizePhone(r[IMPORT_COLUMNS.dienThoai] as string),
       tu: parseTime(cell(r[IMPORT_COLUMNS.tu])) || '15:45',
       den: parseEndTime(cell(r[IMPORT_COLUMNS.den])) || '19:00',

@@ -2,6 +2,7 @@ import {
   PHU_TROI_FLOATING_ORDER,
   PHU_TROI_FLOATING_RULES,
   PHU_TROI_STATIONS,
+  PHU_TROI_STATION_ALIASES,
   PHU_TROI_STATION_ORDER,
 } from './phu-troi-station-zones';
 import { PhuTroiVehicleRouteSortService } from './phu-troi-vehicle-route-sort.service';
@@ -30,5 +31,16 @@ describe('Bảng trạm phụ trội (phu-troi-station-zones)', () => {
 
   it('mỗi trạm tự khớp chính nó (không bị trạm khác có tên chứa nó nuốt mất)', () => {
     PHU_TROI_STATION_ORDER.forEach((name, i) => expect(sort.stationRank(name)).toBe(i));
+  });
+
+  it('các tên trạm đồng nghĩa khớp đúng trạm chuẩn (cùng tên chuẩn, khóa và thứ hạng)', () => {
+    for (const [canonical, aliases] of Object.entries(PHU_TROI_STATION_ALIASES)) {
+      expect(PHU_TROI_STATION_ORDER).toContain(canonical);
+      for (const alias of aliases) {
+        expect(sort.stationName(alias)).toBe(canonical);
+        expect(sort.stationKey(alias)).toBe(sort.stationKey(canonical));
+        expect(sort.stationRank(alias)).toBe(sort.stationRank(canonical));
+      }
+    }
   });
 });

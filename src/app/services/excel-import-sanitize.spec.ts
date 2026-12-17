@@ -187,4 +187,24 @@ describe('validateRegistrationSheet: nhận cột theo tiêu đề, chỉ bỏ d
     expect(allBad.valid).toBeFalse();
     expect(allBad.errors.join(' ')).toContain('thiếu trạm xe');
   });
+
+  it('chuẩn hóa các cặp tên trạm đồng nghĩa khi import', () => {
+    const result = validateRegistrationSheet(sheet(
+      [1, 'Nguyễn Văn A', 'Ngã Tư Vũng Tàu', '0907428431', '15:45', '19:00'],
+      [2, 'Trần Văn B', 'Ngã 4 Vũng Tàu (Ajinomoto)', '0907428432', '15:45', '19:00'],
+      [3, 'Lê Văn C', 'Hai Bà Trưng-ĐBP', '0907428433', '15:45', '19:00'],
+      [4, 'Phạm Văn D', 'Hai Bà Trưng', '0907428434', '15:45', '19:00'],
+      [5, 'Hoàng Văn E', 'Gò Vấp', '0907428435', '15:45', '19:00'],
+      [6, 'Đỗ Văn F', 'Chợ Gò Vấp', '0907428436', '15:45', '19:00'],
+    ));
+    expect(result.valid).toBeTrue();
+    expect(result.rows.map(r => r.tramXe)).toEqual([
+      'Ngã 4 Vũng Tàu (Ajinomoto)',
+      'Ngã 4 Vũng Tàu (Ajinomoto)',
+      'Hai Bà Trưng-ĐBP',
+      'Hai Bà Trưng-ĐBP',
+      'Chợ Gò Vấp',
+      'Chợ Gò Vấp',
+    ]);
+  });
 });

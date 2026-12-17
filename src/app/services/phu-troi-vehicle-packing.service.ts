@@ -212,13 +212,14 @@ export class PhuTroiVehiclePackingService {
     return result;
   }
 
-  /** Chia người theo giờ về: mỗi giờ một chuyến, chuyến đông nhất được chọn xe trước (10/12: 54 người về 19:00, 5 người về 20:00). */
+  /** Chia người theo giờ về: chỉ tách chuyến riêng cho người về trễ hơn 19:00 từ 45 phút (10/12: 20:00); về sớm hơn (vd. 18:00 ngày 17/12) đi chung chuyến 19:00. */
   private tripsByEndTime<T extends SortableRegistration>(riders: T[]): T[][] {
-    // Giờ trống, không đọc được, "qua đêm" hoặc trước 17:00 (nhập nhầm, giờ sáng hôm sau): theo giờ mặc định như trước.
+    // Giờ trống, không đọc được, "qua đêm" hoặc không trễ hơn giờ mặc định (≤ 19:00, vd. 18:00 ngày 17/12): đi chung chuyến 19:00.
     const minutesOfDefault = Number(DEFAULT_END_TIME.slice(0, 2)) * 60;
     const minutesOf = (r: T) => {
       const [h, m] = (parseTime(r.thoiGianKetThuc) || DEFAULT_END_TIME).split(':').map(Number);
-      return h < 17 ? minutesOfDefault : h * 60 + m;
+      const mins = h * 60 + m;
+      return mins <= minutesOfDefault ? minutesOfDefault : mins;
     };
     const trips: { start: number; riders: T[] }[] = [];
     for (const time of [...new Set(riders.map(minutesOf))].sort((a, b) => a - b)) {
@@ -241,6 +242,24 @@ export class PhuTroiVehiclePackingService {
     const order = (v: PackingFleetVehicle) => (v.capacity < DEFAULT_CAPACITY ? 1000 + v.capacity : v.capacity);
     const used = this.chooseVehicles(riders, vehicles).slice().sort((a, b) => order(a) - order(b));
     const { boarding, taxiRiders } = this.splitForTaxi(riders, used.reduce((n, v) => n + v.capacity, 0));
+    // Đội 4 xe có đúng 1 xe lớn (3 xe 16 + 1 xe 29): nếu cụm B vượt 1 xe 16 chỗ và đông hơn C + D (17/12: B 21 > C+D 19)
+    // thì xe 29 chỗ về cụm B (vị trí 1), còn C và D mỗi cụm 1 xe 16 chỗ; ngược lại (15/12: C+D 23 > B 21) xe 29 chỗ về C + D.
+    if (
+      used.length === 4 &&
+      used[0].capacity <= DEFAULT_CAPACITY &&
+      used[1].capacity <= DEFAULT_CAPACITY &&
+      used[2].capacity <= DEFAULT_CAPACITY &&
+      used[3].capacity > DEFAULT_CAPACITY
+    ) {
+      const countClass = (...cls: string[]) =>
+        boarding.filter(r => cls.includes(PHU_TROI_STATIONS[this.sortService.stationRank(r.tramXe || '')]?.cls || '')).length;
+      const bCount = countClass('B');
+      const cdCount = countClass('C', 'D');
+      if (bCount > DEFAULT_CAPACITY && bCount > cdCount) {
+        const big = used.pop()!;
+        used.splice(1, 0, big);
+      }
+    }
     const loads = this.assignByFleet(boarding, used);
     used.forEach(v => v.routes?.forEach(code => usedCodes.add(code)));
     const result: VehicleLoad<T>[] = used.map((vehicle, index) => ({
@@ -311,13 +330,17 @@ export class PhuTroiVehiclePackingService {
         const fits = capacity >= riders.length;
         // Cùng số xe: xe thật trước xe tạm, chở hết trước, tổng sức chứa vừa nhất (07/12: 4 người Biên Hòa đi xe 7 chỗ
         // thay vì xe 16 chỗ thứ hai), rồi đủ hướng theo mã tuyến, rồi ít xe dự bị.
+        const shuttles = subset.filter(v => v.capacity >= DEFAULT_CAPACITY).length;
+        // Bốn xe 16 chỗ + taxi đắt hơn 3 xe 16 + 1 xe 29 (17/12: 65 người); đã có xe 29 chỗ mà vẫn thiếu vài chỗ thì đi taxi.
+        const smallFleetWithTaxi = !fits && shuttles >= MAX_SHUTTLES && subset.every(v => v.capacity <= DEFAULT_CAPACITY);
         const score = [
           subset.filter(v => v.optional).length,
           // Chi phí thuê: xe 29 chỗ đắt hơn hai xe 16 chỗ (người dùng 08/12: 26 người tách 2 xe 16 chỗ thay vì 1 xe 29
           // chỗ), nên chỉ lấy xe lớn khi không đủ xe 16 chỗ (01/12). Xe 7 chỗ của công ty rẻ hơn xe 16 chỗ.
           subset.reduce((n, v) => n + rentalCostOf(v.capacity), 0) +
             (fits ? 0 : TAXI_COST) +
-            EXTRA_SHUTTLE_COST * Math.max(0, subset.filter(v => v.capacity >= DEFAULT_CAPACITY).length - MAX_SHUTTLES),
+            (smallFleetWithTaxi ? TAXI_COST : 0) +
+            EXTRA_SHUTTLE_COST * Math.max(0, shuttles - MAX_SHUTTLES),
           fits ? 0 : 1,
           fits ? capacity : -capacity,
           -covered,
@@ -552,11 +575,12 @@ export class PhuTroiVehiclePackingService {
     // lên xe HCM sao cho xe HCM đầy nhất mà vẫn chừa 1 ghế (14/15), các trạm còn lại sang xe C/D; chỉ lấp đủ 15 khi
     // không thì có người dư (02–04/12, 08/12). Ngang nhau thì ưu tiên trạm xếp trước trong PHU_TROI_FLOATING_ORDER.
     const hcmCar = zoneVehicles[0].length === 1 ? zoneVehicles[0][0] : -1;
+    const bCar = zoneVehicles[1].length === 1 ? zoneVehicles[1][0] : -1;
     const [cCar] = zoneVehicles[2];
     const [dCar] = zoneVehicles[3];
     const small = (v: number) => caps[v] <= DEFAULT_CAPACITY;
     const fourSmall =
-      !twoWay && hcmCar >= 0 && zoneVehicles[2].length === 1 && zoneVehicles[3].length === 1 &&
+      !twoWay && hcmCar >= 0 && bCar >= 0 && small(bCar) && zoneVehicles[2].length === 1 && zoneVehicles[3].length === 1 &&
       small(hcmCar) && small(cCar) && small(dCar) &&
       new Set([hcmCar, cCar, dCar]).size === 3 && !zoneVehicles[1].some(v => v === hcmCar || v === cCar || v === dCar);
     if (fourSmall) {
@@ -567,8 +591,7 @@ export class PhuTroiVehiclePackingService {
       const realCars = vehicles.map((_, i) => i).filter(i => !vehicles[i].optional);
       // Trạm Cổng 11 (đầu tuyến xe B) chuyển sang xe HCM nếu chỉ có cách đó mới để mọi xe còn dư ít nhất 1 ghế
       // (10/12: 54 người, xe B 15 → 14, xe HCM 13).
-      const bCar = zoneVehicles[1].length === 1 && small(zoneVehicles[1][0]) ? zoneVehicles[1][0] : -1;
-      const cong11 = bCar < 0 ? undefined : perVehicle[bCar].find(g => floaterName(g).startsWith('Cổng 11'));
+      const cong11 = perVehicle[bCar].find(g => floaterName(g).startsWith('Cổng 11'));
       const simulate = (onHcm: T[][], moveCong11: boolean) => {
         const load = vehicles.map((_, v) => size(perVehicle[v]));
         const plan: [number, T[]][] = [];
@@ -619,6 +642,27 @@ export class PhuTroiVehiclePackingService {
       for (const [v, g] of pick!.plan) {
         add(v, g);
         placed.add(g);
+      }
+    }
+    // Đội 4 xe có xe 29 chỗ cho cụm B (17/12: 16 HCM, 29 B, 16 C, 16 D):
+    // Phước Tân lên xe 29 chỗ cụm B; Long Bình Tân ưu tiên xe C (rồi D), Vũng Tàu và Bến Gỗ ưu tiên xe D (rồi C)
+    // để xe C/D đón trọn trạm Biên Hòa nếu đủ chỗ, xe HCM chỉ chạy tuyến HCM.
+    const bigB =
+      !twoWay && hcmCar >= 0 && bCar >= 0 && caps[bCar] > DEFAULT_CAPACITY &&
+      zoneVehicles[2].length === 1 && zoneVehicles[3].length === 1 &&
+      small(hcmCar) && small(cCar) && small(dCar) &&
+      new Set([hcmCar, bCar, cCar, dCar]).size === 4;
+    if (bigB) {
+      const targetFor = (name: string): number[] =>
+        name === 'Phước Tân (Cây xăng Toàn Dung)' ? [bCar, dCar, hcmCar]
+        : name === 'Ngã 3 Long Bình Tân' ? [cCar, dCar, hcmCar]
+        : [dCar, cCar, hcmCar];
+      for (const group of floaters) {
+        const chosen = targetFor(floaterName(group)).find(v => room(v) >= group.length);
+        if (chosen !== undefined) {
+          add(chosen, group);
+          placed.add(group);
+        }
       }
     }
     for (const group of floaters) {
