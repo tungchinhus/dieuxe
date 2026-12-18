@@ -134,6 +134,12 @@
       "nguon": "17/12"
     },
     {
+      "so": "9i",
+      "nhom": "Chia người",
+      "noiDung": "Khi xe 29 chỗ chở cụm C + D (16 HCM, 16 B, 29 C+D): nếu Phước Tân vừa xe HCM và xe 29 chỗ đủ chỗ cho cả Bến Gỗ + Long Bình Tân + Vũng Tàu thì Phước Tân lên xe HCM, các trạm còn lại lên hết xe 29 chỗ (không đẩy Vũng Tàu / Bến Gỗ sang xe HCM). Suy ra từ một ngày.",
+      "nguon": "18/12"
+    },
+    {
       "so": "9e",
       "nhom": "Chia người",
       "noiDung": "Quá tải mà không trạm linh động nào chuyển nguyên được thì tách người dư từ trạm linh động đông nhất.",

@@ -261,17 +261,24 @@ export class PhuTroiVehiclePackingService {
       }
     }
     const loads = this.assignByFleet(boarding, used);
-    used.forEach(v => v.routes?.forEach(code => usedCodes.add(code)));
-    const result: VehicleLoad<T>[] = used.map((vehicle, index) => ({
-      plateDisplay: vehicle.plate,
-      routeLabel:
-        (vehicle.routes || []).join(', ') ||
-        (vehicle.reserve && loads.perVehicle[index].length ? this.freeRouteCode(loads.perVehicle[index], usedCodes) : 'XE TẠM'),
-      driverName: vehicle.driverName || DEFAULT_DRIVER_NAME,
-      driverPhone: vehicle.driverPhone || DEFAULT_DRIVER_PHONE,
-      isTaxi: false,
-      registrations: loads.perVehicle[index],
-    }));
+    const result: VehicleLoad<T>[] = used.map((vehicle, index) => {
+      const regs = loads.perVehicle[index];
+      const customRoutes = (vehicle.routes || []).filter(code => !/^(HCM|BH)\d+$/i.test(code) && code !== 'Chưa phân tuyến');
+      // Đặt mã tuyến theo hướng thực tế của khách trên từng xe (tránh xe 29 chỗ đổi lên cụm B mà vẫn in BH03 còn cụm C in BH01).
+      const routeLabel = !regs.length
+        ? ''
+        : vehicle.optional
+          ? customRoutes.join(', ') || 'XE TẠM'
+          : customRoutes.join(', ') || this.freeRouteCode(regs, usedCodes);
+      return {
+        plateDisplay: vehicle.plate,
+        routeLabel,
+        driverName: vehicle.driverName || DEFAULT_DRIVER_NAME,
+        driverPhone: vehicle.driverPhone || DEFAULT_DRIVER_PHONE,
+        isTaxi: false,
+        registrations: regs,
+      };
+    });
     // Thiếu ghế: phần còn lại đi taxi (dưới 4 người taxi 4 chỗ, từ 4 người taxi 7 chỗ).
     for (const taxi of this.pack([...taxiRiders, ...loads.leftover], [])) {
       result.push({
@@ -663,6 +670,21 @@ export class PhuTroiVehiclePackingService {
           add(chosen, group);
           placed.add(group);
         }
+      }
+    }
+    // Xe 29 chỗ chở cụm C + D (18/12: 16 HCM, 16 B, 29 C+D): nếu Phước Tân vừa xe HCM và xe 29 chỗ đủ chỗ cho cả
+    // Long Bình Tân + Bến Gỗ + Vũng Tàu thì Phước Tân lên xe HCM, các trạm còn lại lên hết xe 29 chỗ.
+    const cBig =
+      zoneVehicles[2].length === 1 && zoneVehicles[3].length === 1 &&
+      zoneVehicles[2][0] === zoneVehicles[3][0] && caps[cCar] > DEFAULT_CAPACITY
+        ? cCar
+        : -1;
+    if (!twoWay && !fourSmall && !bigB && hcmCar >= 0 && cBig >= 0) {
+      const phuocTan = floaters.filter(g => floaterName(g) === 'Phước Tân (Cây xăng Toàn Dung)');
+      const others = floaters.filter(g => floaterName(g) !== 'Phước Tân (Cây xăng Toàn Dung)');
+      if (phuocTan.length && room(hcmCar) >= size(phuocTan) && room(cBig) >= size(others)) {
+        phuocTan.forEach(g => { add(hcmCar, g); placed.add(g); });
+        others.forEach(g => { add(cBig, g); placed.add(g); });
       }
     }
     for (const group of floaters) {

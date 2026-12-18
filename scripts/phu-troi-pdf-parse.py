@@ -33,7 +33,7 @@ def parse(path):
                     if m:
                         date = '%02d/%02d/%s' % (int(m.group(1)), int(m.group(2)), m.group(3))
                         continue
-                    if len(cells) < 3 or first in ('STT',) or (cells[1] is None and cells[2] is None and first and not first.isdigit()):
+                    if len(cells) < 3 or (first == 'STT' and (cells[1] or '').strip() in ('', 'Họ và tên')) or (cells[1] is None and cells[2] is None and first and not first.isdigit()):
                         # Dòng tên tuyến (HCM, BH01, ...): mở một xe mới.
                         if first and first not in ('STT',) and not first.startswith('PHIẾU') and all(c is None for c in cells[1:]):
                             # Loại xe ghi ngay trên dòng tuyến ("Xe: 29C - 60B02263") hoặc ở cột ghi chú ("16C 60F01800").
