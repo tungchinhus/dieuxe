@@ -35,6 +35,7 @@ Tài liệu cộng dồn: mỗi ngày có phiếu đúng mới thì đối chi�
 | 9f | Ngày có xe 29 chỗ: Bến Gỗ nhường xe HCM cho trạm Vũng Tàu nếu xe HCM không đủ chỗ cho cả hai; khi đó Bến Gỗ đi xe 29 chỗ. Suy ra từ một ngày. | 15/12 |
 | 9g | Cụm B đi hai xe 16 chỗ riêng: Phước Tân lên nguyên trạm xe B đầu, các trạm B nối tiếp theo lộ trình đến khi hết chỗ, phần còn lại đi xe B sau; không tách trạm. Suy ra từ một ngày. | 15/12 |
 | 9h | Đội 4 xe có xe 29 chỗ cho cụm B (16 HCM, 29 B, 16 C, 16 D): Phước Tân lên xe 29 chỗ cụm B; Long Bình Tân ưu tiên xe C (rồi D), Vũng Tàu và Bến Gỗ ưu tiên xe D (rồi C) để xe C/D đón trọn trạm Biên Hòa nếu đủ chỗ, xe HCM chỉ chạy tuyến HCM. Suy ra từ một ngày. | 17/12 |
+| 9i | Khi xe 29 chỗ chở cụm C + D (16 HCM, 16 B, 29 C+D): nếu Phước Tân vừa xe HCM và xe 29 chỗ đủ chỗ cho cả Bến Gỗ + Long Bình Tân + Vũng Tàu thì Phước Tân lên xe HCM, các trạm còn lại lên hết xe 29 chỗ (không đẩy Vũng Tàu / Bến Gỗ sang xe HCM). Suy ra từ một ngày. | 18/12 |
 | 9e | Quá tải mà không trạm linh động nào chuyển nguyên được thì tách người dư từ trạm linh động đông nhất. | 02/12 |
 | 10 | Không đủ chỗ: chuyển người ở trạm dùng chung sang xe còn chỗ trước, cuối cùng người ở trạm gần công ty nhất đi taxi. | xác nhận 30/11 |
 
@@ -155,6 +156,18 @@ File Excel xuất từ web cùng ngày vẫn lệch vì ba lý do mà đối chi
 | C, 16 chỗ | 15 | Long Bình Tân 3, An Bình 3, TH An Bình 4, Trần Quốc Toản 1, Long Quang Tự 3, Tân Mai 1 |
 
 Code trước khi sửa tách người ghi giờ về 18:00 ra xe riêng (Excel xuất tách 6 người về 18:00 sang 2 xe thêm; đối chiếu PDF tách 1 người về 18:00 ra xe thứ 5), đồng thời luôn xếp xe 29 chỗ về cụm C + D thay vì cụm B. Rút ra cập nhật quy luật 3b, 4b và thêm quy luật 9b', 9h.
+
+### 18/12/2026: 51 người, 2 xe 16 chỗ + 1 xe 29 chỗ
+
+| Xe | Số người | Trạm theo thứ tự đón (số người) |
+|---|---|---|
+| HCM01, 16 chỗ | 13 | Phước Tân 3, Thủ Đức 2, RMK 2, Hàng Xanh 1, Đinh Tiên Hoàng-ĐBP 1, Bà Chiểu 1, Chợ Gò Vấp 3 |
+| BH01, 16 chỗ | 15 | Cổng 11 1, Tam Hiệp 3, BV Đồng Nai 3, Hoa Sen 1, BV 7B 5, Tâm Hồng Phước 2 |
+| BH02, 29 chỗ | 23 | Bến Gỗ 1, Long Bình Tân 3, Vũng Tàu 2, An Bình 1, TH An Bình 4, Bình Đa 1, Trần Quốc Toản 1, Long Quang Tự 3, Tân Mai 1, Vincom 1, CC Thanh Bình 1, Huỳnh Văn Lũy 4 |
+
+Code trước khi sửa đẩy Vũng Tàu (và Bến Gỗ) lên xe HCM trước, khiến xe HCM đầy 15/15 dù xe 29 chỗ (C + D) còn dư nhiều chỗ. Rút ra quy luật 9i. Trang 3 của PDF có 1 dòng Bến Gỗ ghi chữ "STT" ở cột STT; script đọc PDF nay nhận dòng này, đủ 51 người.
+
+Còn mở: hôm nay người sắp xe dùng 2 xe 16 + 1 xe 29 cho 51 người. Nếu danh mục còn xe 16 chỗ thứ ba thì code chọn 3 xe 16 + taxi (rẻ hơn theo quy luật 4), nên cần biết hôm đó còn xe 16 chỗ rảnh không.
 
 ## 4. Đối chiếu tự động hằng ngày
 
