@@ -109,8 +109,8 @@ export const PHU_TROI_FLOATING_ORDER: readonly string[] = [
   'Phước Tân (Cây xăng Toàn Dung)',
 ];
 
-/** Dư tối đa chừng này người (một taxi 7 chỗ) thì đi taxi, không thuê thêm xe. */
-export const PHU_TROI_MAX_TAXI_OVERFLOW = 6;
+/** Dư tối đa chừng này người thì đi taxi, không thuê thêm xe (trước là 6; 18/12 và 21/12 dư 6 người đều lấy thêm chỗ xe, không gọi taxi). */
+export const PHU_TROI_MAX_TAXI_OVERFLOW = 5;
 
 /**
  * Các tuyến lượt phụ trội theo "Lịch trình xe đưa rước", trạm liệt kê từ công ty (KCN Long Đức) đi ra.

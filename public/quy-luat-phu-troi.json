@@ -16,7 +16,7 @@
     {
       "so": "3",
       "nhom": "Chọn xe",
-      "noiDung": "Dùng ít xe nhất. Dư tối đa 6 người thì đi taxi, từ 7 người thì thêm xe.",
+      "noiDung": "Dùng ít xe nhất. Dư tối đa 5 người thì đi taxi, từ 6 người thì thêm xe (trước 21/12 là dư tối đa 6; phiếu 18/12 và 21/12 dư 6 người đều không gọi taxi).",
       "nguon": "xác nhận 30/11"
     },
     {
@@ -138,6 +138,12 @@
       "nhom": "Chia người",
       "noiDung": "Khi xe 29 chỗ chở cụm C + D (16 HCM, 16 B, 29 C+D): nếu Phước Tân vừa xe HCM và xe 29 chỗ đủ chỗ cho cả Bến Gỗ + Long Bình Tân + Vũng Tàu thì Phước Tân lên xe HCM, các trạm còn lại lên hết xe 29 chỗ (không đẩy Vũng Tàu / Bến Gỗ sang xe HCM). Suy ra từ một ngày.",
       "nguon": "18/12"
+    },
+    {
+      "so": "9j",
+      "nhom": "Chia người",
+      "noiDung": "Ngày 3 xe 16 chỗ (HCM, B, C + D mỗi hướng một xe): trạm linh động đi xe đúng tuyến lịch trình nếu đủ chỗ: Bến Gỗ, Long Bình Tân lên xe HCM; Phước Tân lên xe cụm B; Vũng Tàu lên xe cụm C + D. Không dồn cho đầy xe HCM. Suy ra từ một ngày.",
+      "nguon": "21/12"
     },
     {
       "so": "9e",

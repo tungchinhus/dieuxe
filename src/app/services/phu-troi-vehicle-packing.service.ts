@@ -672,6 +672,21 @@ export class PhuTroiVehiclePackingService {
         }
       }
     }
+    // Ngày 3 xe 16 chỗ (21/12: HCM, B, C + D mỗi hướng một xe): trạm linh động đi xe đúng tuyến theo lịch trình,
+    // không dồn cho đầy xe HCM; trạm nào không vừa thì theo quy tắc chung bên dưới.
+    const threeSmall =
+      !twoWay && hcmCar >= 0 && bCar >= 0 && zoneVehicles[2].length === 1 && zoneVehicles[3].length === 1 && cCar === dCar &&
+      small(hcmCar) && small(bCar) && small(cCar) && new Set([hcmCar, bCar, cCar]).size === 3;
+    if (threeSmall) {
+      for (const group of floaters) {
+        const name = floaterName(group);
+        const car =
+          name === 'Phước Tân (Cây xăng Toàn Dung)' ? bCar : name === 'Ngã 4 Vũng Tàu (Ajinomoto)' ? cCar : hcmCar;
+        if (room(car) < group.length) continue;
+        add(car, group);
+        placed.add(group);
+      }
+    }
     // Xe 29 chỗ chở cụm C + D (18/12: 16 HCM, 16 B, 29 C+D): nếu Phước Tân vừa xe HCM và xe 29 chỗ đủ chỗ cho cả
     // Long Bình Tân + Bến Gỗ + Vũng Tàu thì Phước Tân lên xe HCM, các trạm còn lại lên hết xe 29 chỗ.
     const cBig =

@@ -81,14 +81,14 @@ describe('Xếp xe phụ trội (phu-troi-vehicle-packing)', () => {
     expect(taxisOf(loads).map(stationsOf)).toEqual([[BEN_GO]]);
   });
 
-  it('dư 6 người đi một taxi, dư 7 người thì thêm xe', () => {
+  it('dư 5 người đi một taxi, dư 6 người thì thêm xe (21/12)', () => {
+    const five = packing.planForFleet(people([BEN_GO, 5], ['Bà Chiểu', 15]), fleet('HCM01', 'HCM02'));
     const six = packing.planForFleet(people([BEN_GO, 6], ['Bà Chiểu', 15]), fleet('HCM01', 'HCM02'));
-    const seven = packing.planForFleet(people([BEN_GO, 7], ['Bà Chiểu', 15]), fleet('HCM01', 'HCM02'));
 
-    expect(vehiclesOf(six).length).toBe(1);
-    expect(taxisOf(six).map(l => l.registrations.length)).toEqual([6]);
-    expect(vehiclesOf(seven).length).toBe(2);
-    expect(taxisOf(seven).length).toBe(0);
+    expect(vehiclesOf(five).length).toBe(1);
+    expect(taxisOf(five).map(l => l.registrations.length)).toEqual([5]);
+    expect(vehiclesOf(six).length).toBe(2);
+    expect(taxisOf(six).length).toBe(0);
   });
 
   it('một hướng quá tải: chuyển người sang xe còn chỗ trước khi nghĩ đến taxi', () => {
@@ -393,6 +393,23 @@ describe('Xếp xe phụ trội (phu-troi-vehicle-packing)', () => {
     expect(sums[2][BEN_GO]).toBe(1);
     expect(sums[2][LONG_BINH_TAN]).toBe(3);
     expect(sums[2][VUNG_TAU]).toBe(2);
+  });
+
+  it('21/12: 36 người đi 3 xe 16 chỗ, không taxi; mỗi trạm linh động lên xe đúng tuyến lịch trình', () => {
+    const riders = people(
+      ['Ngã 4 Thủ Đức', 4], ['Hai Bà Trưng', 1], ['Bà Chiểu', 1], ['Chợ Gò Vấp', 3], [BEN_GO, 1], [LONG_BINH_TAN, 1],
+      ['Cổng 11 (Cây xăng Thành Thái Thịnh)', 1], ['Công viên Tam Hiệp', 1], ['BV Đồng Nai', 4], ['Nhà trẻ Hoa Sen', 1],
+      ['BV 7B', 3], ['BV Tâm Hồng Phước', 2], [PHUOC_TAN, 2],
+      ['Ngã 3 An Bình', 2], ['Trường Tiểu học An Bình', 3], ['Chùa Long Quang Tự', 2], ['Ngã 3 Hãng dầu', 1], [VUNG_TAU, 3]
+    );
+    const loads = packing.planForFleet(riders, [...fleet('HCM01', 'BH01', 'BH02', 'BH03'), reserve29]);
+    const sums = loads.map(summary);
+
+    expect(loads.map(l => [l.routeLabel, l.registrations.length])).toEqual([['HCM01', 11], ['BH01', 14], ['BH02', 11]]);
+    expect(sums[0][BEN_GO]).toBe(1);
+    expect(sums[0][LONG_BINH_TAN]).toBe(1);
+    expect(sums[1][PHUOC_TAN]).toBe(2);
+    expect(sums[2][VUNG_TAU]).toBe(3);
   });
 
   it('xe lớn gán tuyến đứng đâu trong đội xe thì vẫn về cụm C + D (01/12)', () => {
