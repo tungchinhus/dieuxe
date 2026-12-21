@@ -1,4 +1,4 @@
-import { canonicalStationName } from './phu-troi-station-zones';
+import { canonicalStationName, PHU_TROI_NON_SHUTTLE_STATIONS, PHU_TROI_STATION_ORDER } from './phu-troi-station-zones';
 
 /**
  * Làm sạch dữ liệu giờ / số điện thoại / tên trạm khi nhập Excel và khi xuất phiếu.
@@ -118,6 +118,12 @@ function foldText(value: unknown): string {
     .replace(/\s+/g, ' ')
     .toLowerCase()
     .trim();
+}
+
+/** Trạm có trong danh sách trạm phụ trội (kể cả "Tự túc"). */
+function isKnownStation(tramXe: string): boolean {
+  const name = foldText(canonicalStationName(tramXe));
+  return [...PHU_TROI_STATION_ORDER, ...PHU_TROI_NON_SHUTTLE_STATIONS].some(station => foldText(station) === name);
 }
 
 const MAX_REPORTED = 15;
@@ -255,6 +261,9 @@ export function validateRegistrationSheet(rows: unknown[][]): SheetValidation {
     if (!hoTen && !tramXe && !findPhoneIn(phoneCell)) continue; // ghi chú, "TUYẾN: ...": không có dữ liệu để nhập
     if (!stt && !tramXe && !findPhoneIn(phoneCell) && !from && !to) continue; // tiêu đề nhóm "Tổ Văn Phòng (03)"
     if (!/\p{L}/u.test(hoTen) && !/\p{L}/u.test(tramXe) && placeholderPhone) continue; // dòng rác "(2)" / "…"
+    // Dòng ký tên cuối trang (X. TBĐ): hai tên người nằm đúng cột Họ tên và Trạm xe, cách danh sách bằng dòng trống.
+    const afterBlankRow = !(data[i - 1] || []).some(cell => String(cell ?? '').trim());
+    if (columns.stt >= 0 && !stt && !phoneCell && !from && !to && afterBlankRow && !isKnownStation(tramXe)) continue;
 
     const line = `Dòng ${i + 1}`;
     const who = hoTen ? ` (${hoTen})` : '';

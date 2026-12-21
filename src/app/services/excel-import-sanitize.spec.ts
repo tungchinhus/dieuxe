@@ -181,6 +181,17 @@ describe('validateRegistrationSheet: nhận cột theo tiêu đề, chỉ bỏ d
     expect(result.dataRows).toBe(1);
   });
 
+  it('dòng ký tên có hai tên người ở cột Họ tên và Trạm xe không phải người đăng ký (X. TBĐ 21/12)', () => {
+    const blank = ['', '', '', '', '', ''];
+    const signed = validateRegistrationSheet(sheet(good(1), blank, blank, ['', 'NGƯỜI KÝ A', 'NGƯỜI KÝ B', '', '', '']));
+    expect(signed.rows.map(r => r.hoTen)).toEqual(['Nguyễn Văn A']);
+    expect(signed.warnings).toEqual([]);
+
+    // Người ghi thêm tay ở cuối, chỉ có tên + trạm có thật: vẫn nhập.
+    const added = validateRegistrationSheet(sheet(good(1), blank, ['', 'Nguyễn Văn B', 'BV 7B', '', '', '']));
+    expect(added.rows.map(r => r.hoTen)).toEqual(['Nguyễn Văn A', 'Nguyễn Văn B']);
+  });
+
   it('từ chối sheet không có người nào hợp lệ', () => {
     expect(validateRegistrationSheet(sheet()).valid).toBeFalse();
     const allBad = validateRegistrationSheet(sheet([1, 'Nguyễn Văn A', '', '0907428432', '15:45', '19:00']));
