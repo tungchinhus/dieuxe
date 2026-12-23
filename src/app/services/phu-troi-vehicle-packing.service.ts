@@ -58,8 +58,11 @@ const MIN_VEHICLES = 4;
 /** Giờ về lệch từ chừng này phút trở lên là chuyến khác (phiếu 10/12: 19:00 và 20:00); lệch ít hơn vẫn chung chuyến. */
 const TRIP_GAP_MINUTES = 45;
 const DEFAULT_END_TIME = '19:00';
-/** Chi phí tương đối của taxi: rẻ hơn thêm một xe 16 chỗ, nhưng đổi xe 16 chỗ thành xe 7 chỗ + taxi thì không rẻ hơn. */
-const TAXI_COST = 0.8;
+/**
+ * Chi phí tương đối của taxi: đắt hơn thêm một xe 16 chỗ (30/11 đến 23/12 chưa phiếu nào có taxi; 21/12, 23/12 dư
+ * 6 và 3 người đều thêm xe 16 chỗ). Taxi chỉ khi thêm xe còn đắt hơn (xe 16 chỗ thứ năm, xem MAX_SHUTTLES) hoặc hết xe.
+ */
+const TAXI_COST = 1.2;
 /** Mỗi chuyến tối đa 4 xe từ 16 chỗ (HCM, B, C, D); cần hơn thì đổi hai xe 16 chỗ lấy xe 29 chỗ (15/12: 69 người đi 3 xe 16 + 1 xe 29, không phải 5 xe 16). */
 const MAX_SHUTTLES = 4;
 const EXTRA_SHUTTLE_COST = 1.5;
@@ -446,7 +449,10 @@ export class PhuTroiVehiclePackingService {
         let sum = 0;
         for (let j = i + 1; j <= 4; j++) {
           sum += demand[j - 1]; // một xe chở chung các cụm i..j-1
-          const cost = f[i][v] + Math.max(0, sum - caps[v]) * 1000 + (caps[v] - Math.min(sum, caps[v])) * 0.01;
+          // C + D vừa một xe thì đi chung, không cho cụm D vài người một xe riêng (23/12: D 3 người đi chung xe C,
+          // xe thứ tư chia cho cụm B).
+          const splitCd = i === 2 && j === 3 && demand[3] > 0 && demand[2] + demand[3] <= caps[v];
+          const cost = f[i][v] + Math.max(0, sum - caps[v]) * 1000 + (caps[v] - Math.min(sum, caps[v])) * 0.01 + (splitCd ? 0.5 : 0);
           relax(j, v + 1, cost, { i, v, kind: 'share', to: j });
         }
         let capSum = caps[v];
@@ -544,7 +550,34 @@ export class PhuTroiVehiclePackingService {
         });
       }
     }
+    // Hai xe 16 chỗ cho cụm B, một xe HCM, một xe C + D (23/12): Long Bình Tân lên xe HCM nếu vừa, các trạm linh động
+    // khác lên xe B thứ hai; cụm B tách theo thứ tự trạm sao cho hai xe B chở gần bằng nhau (9 và 5 + 6 linh động).
+    const isSmall = (v: number) => caps[v] <= DEFAULT_CAPACITY;
+    const [b1, b2] = zoneVehicles[1];
+    const twoSmallB =
+      !twoWay && zoneVehicles[0].length === 1 && zoneVehicles[1].length === 2 && zoneVehicles[2].length === 1 &&
+      zoneVehicles[3].length <= 1 && (zoneVehicles[3][0] ?? zoneVehicles[2][0]) === zoneVehicles[2][0] &&
+      [zoneVehicles[0][0], b1, b2, zoneVehicles[2][0]].every(isSmall) &&
+      new Set([zoneVehicles[0][0], b1, b2, zoneVehicles[2][0]]).size === 4;
+    const lbtToHcm = (g: T[]) =>
+      stations[rankOf(g)].name === 'Ngã 3 Long Bình Tân' && demand[0] + g.length <= caps[zoneVehicles[0][0]];
+    if (twoSmallB) {
+      const bGroups = by('B');
+      const onB2 = size(by('LINH_DONG').filter(g => !lbtToHcm(g)));
+      let cut = 0;
+      let best = Infinity;
+      for (let k = 0, first = 0; k <= bGroups.length; first += bGroups[k]?.length ?? 0, k++) {
+        const second = demand[1] - first + onB2;
+        if (first > caps[b1] || second > caps[b2]) continue;
+        if (Math.abs(first - second) < best) {
+          best = Math.abs(first - second);
+          cut = k;
+        }
+      }
+      bGroups.forEach((g, k) => add(k < cut ? b1 : b2, g));
+    }
     for (const [zone, cls] of [[1, 'B'], [2, 'C'], [3, 'D']] as const) {
+      if (zone === 1 && twoSmallB) continue;
       const vs = zoneVehicles[zone];
       let k = 0;
       for (const group of by(cls)) {
@@ -670,6 +703,14 @@ export class PhuTroiVehiclePackingService {
           add(chosen, group);
           placed.add(group);
         }
+      }
+    }
+    if (twoSmallB) {
+      for (const group of floaters) {
+        const car = lbtToHcm(group) ? zoneVehicles[0][0] : b2;
+        if (room(car) < group.length) continue;
+        add(car, group);
+        placed.add(group);
       }
     }
     // Ngày 3 xe 16 chỗ (21/12: HCM, B, C + D mỗi hướng một xe): trạm linh động đi xe đúng tuyến theo lịch trình,

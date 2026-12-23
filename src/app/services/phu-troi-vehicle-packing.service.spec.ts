@@ -73,22 +73,21 @@ describe('Xếp xe phụ trội (phu-troi-vehicle-packing)', () => {
     expect(summary(loads[1])).toEqual({ 'BV Đồng Nai': 1, 'Nhà trẻ Hoa Sen': 1, 'BV Tâm Hồng Phước': 1, 'Giáo xứ Đại Lộ': 1 });
   });
 
-  it('dư 1 người: người ở trạm gần công ty nhất đi taxi, không thêm xe', () => {
-    const loads = packing.planForFleet(people([BEN_GO, 2], ['Bà Chiểu', 14]), fleet('HCM01', 'HCM02'));
+  it('dư 1 người mà hết xe: người ở trạm gần công ty nhất đi taxi', () => {
+    const loads = packing.planForFleet(people([BEN_GO, 2], ['Bà Chiểu', 14]), fleet('HCM01'));
 
     expect(vehiclesOf(loads).length).toBe(1);
     expect(summary(vehiclesOf(loads)[0])).toEqual({ [BEN_GO]: 1, 'Bà Chiểu': 14 });
     expect(taxisOf(loads).map(stationsOf)).toEqual([[BEN_GO]]);
   });
 
-  it('dư 5 người đi một taxi, dư 6 người thì thêm xe (21/12)', () => {
-    const five = packing.planForFleet(people([BEN_GO, 5], ['Bà Chiểu', 15]), fleet('HCM01', 'HCM02'));
-    const six = packing.planForFleet(people([BEN_GO, 6], ['Bà Chiểu', 15]), fleet('HCM01', 'HCM02'));
+  it('còn xe thì dư người lên thêm xe, không gọi taxi (21/12, 23/12); hết xe thì dư tối đa 5 người đi taxi', () => {
+    const one = packing.planForFleet(people([BEN_GO, 1], ['Bà Chiểu', 15]), fleet('HCM01', 'HCM02'));
+    const five = packing.planForFleet(people([BEN_GO, 5], ['Bà Chiểu', 15]), fleet('HCM01'));
 
-    expect(vehiclesOf(five).length).toBe(1);
+    expect(vehiclesOf(one).length).toBe(2);
+    expect(taxisOf(one).length).toBe(0);
     expect(taxisOf(five).map(l => l.registrations.length)).toEqual([5]);
-    expect(vehiclesOf(six).length).toBe(2);
-    expect(taxisOf(six).length).toBe(0);
   });
 
   it('một hướng quá tải: chuyển người sang xe còn chỗ trước khi nghĩ đến taxi', () => {
@@ -410,6 +409,26 @@ describe('Xếp xe phụ trội (phu-troi-vehicle-packing)', () => {
     expect(sums[0][LONG_BINH_TAN]).toBe(1);
     expect(sums[1][PHUOC_TAN]).toBe(2);
     expect(sums[2][VUNG_TAU]).toBe(3);
+  });
+
+  it('23/12: 48 người đi 4 xe 16 chỗ; C + D chung một xe, cụm B hai xe, xe B thứ hai chở trạm linh động', () => {
+    const riders = people(
+      ['Ngã 4 Thủ Đức', 4], ['RMK', 2], ['Hàng Xanh', 1], ['Trường Lý Tự Trọng', 2], ['Bà Chiểu', 1], ['Chợ Gò Vấp', 3],
+      ['Cổng 11 (Cây xăng Thành Thái Thịnh)', 1], ['Công viên Tam Hiệp', 1], ['BV Đồng Nai', 2], ['Nhà trẻ Hoa Sen', 1],
+      ['BV 7B', 4], ['BV Tâm Hồng Phước', 4], ['Giáo xứ Đại Lộ', 1],
+      ['Ngã 3 An Bình', 3], ['Trường Tiểu học An Bình', 3], ['UBND P.Bình Đa', 1], ['Đầu đường Trần Quốc Toản', 1],
+      ['Chùa Long Quang Tự', 2], ['Cổng chào Tân Mai', 1], ['Cầu Hiệp Hòa', 1], ['Ngã 3 Huỳnh Văn Lũy (đối diện Metro)', 2],
+      [PHUOC_TAN, 2], [BEN_GO, 1], [LONG_BINH_TAN, 1], [VUNG_TAU, 3]
+    );
+    const loads = packing.planForFleet(riders, [...fleet('HCM01', 'BH01', 'BH02', 'BH03'), reserve29]);
+    const sums = loads.map(summary);
+
+    expect(taxisOf(loads).length).toBe(0);
+    expect(loads.map(l => l.registrations.length)).toEqual([14, 9, 11, 14]);
+    expect(sums[0][LONG_BINH_TAN]).toBe(1);
+    expect(sums[1]['BV 7B']).toBe(4);
+    expect(sums[2]).toEqual(jasmine.objectContaining({ [PHUOC_TAN]: 2, [BEN_GO]: 1, [VUNG_TAU]: 3, 'BV Tâm Hồng Phước': 4 }));
+    expect(sums[3]['Cầu Hiệp Hòa']).toBe(1);
   });
 
   it('xe lớn gán tuyến đứng đâu trong đội xe thì vẫn về cụm C + D (01/12)', () => {
