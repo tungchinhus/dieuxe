@@ -5,6 +5,7 @@ import { Registration } from '../models/registration.model';
 import { PhuTroiVehicleRouteSortService } from './phu-troi-vehicle-route-sort.service';
 import { PhuTroiVehiclePackingService } from './phu-troi-vehicle-packing.service';
 import { buildOvertimeBlocks, formatOvertimeDate } from './phu-troi-overtime-blocks';
+import type { OvertimeSheetBlock } from './phu-troi-excel-layout';
 import { buildOvertimePageHtml } from './phu-troi-pdf-layout';
 import {
   Employee,
@@ -77,9 +78,16 @@ export class PhuTroiVehicleRoutePdfService {
       return;
     }
 
+    const d = selectedDate;
+    const fn = `PHIEU_PT_LO_TRINH_XE_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.pdf`;
+    await this.exportBlocksPdf(blocks, selectedDate, fn);
+  }
+
+  /** In các khối xe đã xếp sẵn ra PDF; title để trống thì dùng tiêu đề phiếu phụ trội. */
+  async exportBlocksPdf(blocks: OvertimeSheetBlock[], selectedDate: Date, fileName: string, title?: string): Promise<void> {
     const pdf = new jsPDF('p', 'mm', 'a4');
     pdf.setProperties({
-      title: 'Phiếu báo làm thêm giờ — sắp theo lộ trình xe',
+      title: title || 'Phiếu báo làm thêm giờ — sắp theo lộ trình xe',
       subject: 'Phụ trời — thứ tự trạm dọc đường',
       author: 'Thibidi System',
       creator: 'Thibidi System',
@@ -93,14 +101,12 @@ export class PhuTroiVehicleRoutePdfService {
         const isFirstPage = pageCount++ === 0;
         if (!isFirstPage) pdf.addPage();
         const pageRows = block.rows.slice(start, start + this.rowsPerPage);
-        const html = buildOvertimePageHtml(isFirstPage ? dateText : null, block, pageRows, start + 1);
+        const html = buildOvertimePageHtml(isFirstPage ? dateText : null, block, pageRows, start + 1, title);
         await this.htmlFragmentToPdfPage(pdf, html);
       }
     }
 
-    const d = selectedDate;
-    const fn = `PHIEU_PT_LO_TRINH_XE_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.pdf`;
-    pdf.save(fn);
+    pdf.save(fileName);
   }
 
   private async htmlFragmentToPdfPage(pdf: jsPDF, htmlContent: string): Promise<void> {

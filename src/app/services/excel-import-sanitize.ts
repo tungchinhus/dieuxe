@@ -231,7 +231,8 @@ export function validateRegistrationSheet(rows: unknown[][]): SheetValidation {
   // Dòng ngay dưới tiêu đề là dòng phụ (Từ / Đến) nếu có ô Từ/Đến và không có tên người.
   const next = data[headerRowIndex + 1] || [];
   const nextFolded = next.map(foldText);
-  const hasSubHeader = nextFolded.some(c => isFromHeader(c) || isToHeader(c));
+  const nextIsPerson = /^\d+$/.test(nextFolded.find(Boolean) || ''); // có STT: "Tự túc", họ "Từ" không phải ô Từ
+  const hasSubHeader = !nextIsPerson && nextFolded.some(c => isFromHeader(c) || isToHeader(c));
   const columns = detectColumns(data[headerRowIndex] || [], hasSubHeader ? next : []);
 
   if (columns.hoTen < 0) errors.push(`Dòng ${headerRowIndex + 1}: không thấy cột "Họ và tên".`);

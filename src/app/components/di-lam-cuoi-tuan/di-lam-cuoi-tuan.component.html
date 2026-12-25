@@ -1,0 +1,147 @@
+<div class="page">
+  <header class="head">
+    <h1>Đi làm thứ 7, chủ nhật</h1>
+    <p>Chọn file đăng ký của các phòng, xem lại chuyến xe rồi xuất danh sách.</p>
+  </header>
+
+  <section class="bar">
+    <label class="field">
+      Cuối tuần (thứ 7)
+      <input #dateInput type="date" [value]="saturdayInput" (change)="onDateChange(dateInput)" />
+    </label>
+    <input #fileInput type="file" accept=".xlsx,.xls" multiple hidden (change)="onFiles(fileInput)" />
+    <button mat-raised-button color="primary" [disabled]="busy" (click)="fileInput.click()">
+      <mat-icon>upload_file</mat-icon> Chọn file Excel
+    </button>
+    <span class="grow"></span>
+    <button mat-stroked-button [disabled]="busy || !peopleCount(day)" (click)="exportExcel()">
+      <mat-icon>table_chart</mat-icon> Xuất Excel
+    </button>
+    <button mat-stroked-button [disabled]="busy || !peopleCount(day)" (click)="exportPdf()">
+      <mat-icon>picture_as_pdf</mat-icon> Xuất PDF
+    </button>
+  </section>
+
+  @if (reports.length) {
+    <section class="card">
+      <h2>File đã đọc</h2>
+      <table class="files">
+        <thead>
+          <tr><th>File</th><th class="num">Thứ 7</th><th class="num">Chủ nhật</th><th></th></tr>
+        </thead>
+        <tbody>
+          @for (report of reports; track report.fileName) {
+            <tr>
+              <td>
+                {{ report.fileName }}
+                @for (warning of report.warnings; track $index) { <div class="warn">{{ warning }}</div> }
+                @if (report.skipped.length) {
+                  <details>
+                    <summary>{{ report.skipped.length }} sheet không lấy</summary>
+                    @for (line of report.skipped; track $index) { <div>{{ line }}</div> }
+                  </details>
+                }
+              </td>
+              <td class="num">{{ report.counts.T7 }}</td>
+              <td class="num">{{ report.counts.CN }}</td>
+              <td class="num"><button type="button" class="link" (click)="removeFile(report.fileName)">Bỏ file</button></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  }
+
+  @if (plan; as current) {
+    <nav class="tabs">
+      @for (item of days; track item.key) {
+        <button type="button" [class.active]="day === item.key" [attr.aria-pressed]="day === item.key" (click)="day = item.key">
+          {{ item.label }} {{ dateOf(item.key) | date: 'dd/MM' }}: {{ peopleCount(item.key) }} người
+        </button>
+      }
+    </nav>
+
+    <p class="summary">
+      {{ riderCount(current) }} người đi xe, {{ current.trips.length }} chuyến. {{ current.selfCommute.length }} người tự túc,
+      {{ current.shift.length }} người đi ca chưa xếp xe.
+    </p>
+
+    @if (current.unknown.length) {
+      <section class="card alert">
+        <h2>Chưa rõ tuyến ({{ current.unknown.length }})</h2>
+        <ng-container *ngTemplateOutlet="people; context: { riders: current.unknown, route: '' }"></ng-container>
+      </section>
+    }
+
+    <div class="trips">
+      @for (trip of current.trips; track trip.route) {
+        <section class="card">
+          <div class="trip-head">
+            <h2>{{ trip.route }}</h2>
+            <span class="count" [class.over]="trip.riders.length > seatsOf(trip)">
+              {{ trip.riders.length }}/{{ seatsOf(trip) }} khách
+              @if (trip.riders.length > seatsOf(trip)) { (quá chỗ) }
+            </span>
+            <select [attr.aria-label]="'Xe của ' + trip.route" [ngModel]="trip.vehicle?.id || ''" (ngModelChange)="setVehicle(trip, $event)">
+              <option value="">Chưa gán xe (cần xe {{ seatsOf(trip) + 1 }} chỗ)</option>
+              @for (vehicle of vehicles; track vehicle.id) {
+                <option [value]="vehicle.id" [disabled]="isTaken(vehicle, trip)">
+                  {{ vehicle.capacity + 1 }} chỗ, {{ vehicle.plate }} {{ vehicle.driverName }}
+                </option>
+              }
+            </select>
+          </div>
+          <ng-container *ngTemplateOutlet="people; context: { riders: trip.riders, route: trip.route }"></ng-container>
+        </section>
+      }
+    </div>
+    <button mat-stroked-button (click)="addTrip()"><mat-icon>add</mat-icon> Thêm xe</button>
+
+    @if (current.shift.length) {
+      <section class="card">
+        <h2>Đi ca, chưa xếp xe ({{ current.shift.length }})</h2>
+        <ng-container *ngTemplateOutlet="people; context: { riders: current.shift, route: '' }"></ng-container>
+      </section>
+    }
+    @if (current.selfCommute.length) {
+      <details class="card">
+        <summary>Tự túc ({{ current.selfCommute.length }})</summary>
+        <ul class="self">
+          @for (person of current.selfCommute; track $index) { <li>{{ person.hoTen }} ({{ person.tu || '?' }}–{{ person.den || '?' }})</li> }
+        </ul>
+      </details>
+    }
+
+    <ng-template #people let-riders="riders" let-route="route">
+      <table class="people">
+        <tbody>
+          @for (person of riders; track person; let i = $index) {
+            <tr [class.first]="i === 0 || riders[i - 1].tramXe !== person.tramXe">
+              <td class="num">{{ i + 1 }}</td>
+              <td>{{ person.hoTen }}</td>
+              <td>{{ i === 0 || riders[i - 1].tramXe !== person.tramXe ? person.tramXe : '' }}</td>
+              <td class="time">{{ person.tu }}–{{ person.den }}</td>
+              <td class="num">
+                <select #target [attr.aria-label]="'Chuyển ' + person.hoTen" (change)="move(person, riders, target.value.slice(2), target.value[0] === 'T'); target.value = ''">
+                  <option value="">Chuyển</option>
+                  @for (other of current.trips; track other.route) {
+                    @if (other.route !== route) {
+                      <option [value]="'N:' + other.route">sang {{ other.route }}</option>
+                      <option [value]="'T:' + other.route">cả trạm sang {{ other.route }}</option>
+                    }
+                  }
+                </select>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td class="empty">Chưa có người. Dùng ô "Chuyển" ở chuyến khác để đưa người sang.</td></tr>
+          }
+        </tbody>
+      </table>
+    </ng-template>
+  } @else {
+    <section class="card empty">
+      Chưa có danh sách. Bấm "Chọn file Excel" và chọn cùng lúc file của tất cả các phòng; hệ thống tự tách thứ 7 và chủ nhật.
+    </section>
+  }
+</div>

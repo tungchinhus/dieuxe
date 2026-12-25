@@ -21,6 +21,11 @@ export const routes: Routes = [
     canActivate: [AuthGuard]
   },
   {
+    path: 'di-lam-cuoi-tuan',
+    loadComponent: () => import('./components/di-lam-cuoi-tuan/di-lam-cuoi-tuan.component').then(m => m.DiLamCuoiTuanComponent),
+    canActivate: [AuthGuard]
+  },
+  {
     path: 'quan-ly-tuyen-duong',
     loadComponent: () => import('./components/quan-ly-tuyen-duong/quan-ly-tuyen-duong.component').then(m => m.QuanLyTuyenDuongComponent),
     canActivate: [AuthGuard]

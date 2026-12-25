@@ -67,7 +67,7 @@ function escapeXml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
-function buildSheetXml(dateText: string, blocks: OvertimeSheetBlock[]): string {
+function buildSheetXml(dateText: string, blocks: OvertimeSheetBlock[], title: string): string {
   const rows: string[] = [];
   const merges: string[] = [];
   const pageBreaks: number[] = [];
@@ -92,7 +92,7 @@ function buildSheetXml(dateText: string, blocks: OvertimeSheetBlock[]): string {
   };
 
   // Tiêu đề và ngày chỉ ghi một lần ở đầu phiếu; mỗi khối xe lặp lại hàng tên cột.
-  addWideRow('PHIẾU BÁO LÀM THÊM GIỜ', STYLE.title);
+  addWideRow(title, STYLE.title);
   addWideRow(dateText, STYLE.date);
 
   blocks.forEach((block, index) => {
@@ -153,7 +153,12 @@ function buildSheetXml(dateText: string, blocks: OvertimeSheetBlock[]): string {
  * hàng tên cột, dòng tuyến ở trên, bảng kẻ khung và ô trạm gộp cho người cùng trạm.
  * Tự ghi XML vì bản thư viện xlsx đang dùng không ghi được định dạng ô; chỉ mượn phần đóng gói zip của nó.
  */
-export function buildOvertimeXlsx(sheetName: string, dateText: string, blocks: OvertimeSheetBlock[]): Uint8Array {
+export function buildOvertimeXlsx(
+  sheetName: string,
+  dateText: string,
+  blocks: OvertimeSheetBlock[],
+  title = 'PHIẾU BÁO LÀM THÊM GIỜ'
+): Uint8Array {
   const contentType = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
   const files: Record<string, string> = {
     '[Content_Types].xml':
@@ -175,7 +180,7 @@ export function buildOvertimeXlsx(sheetName: string, dateText: string, blocks: O
       `<Relationship Id="rId1" Type="${REL_NS}/worksheet" Target="worksheets/sheet1.xml"/>` +
       `<Relationship Id="rId2" Type="${REL_NS}/styles" Target="styles.xml"/></Relationships>`,
     'xl/styles.xml': STYLES_XML,
-    'xl/worksheets/sheet1.xml': buildSheetXml(dateText, blocks),
+    'xl/worksheets/sheet1.xml': buildSheetXml(dateText, blocks, title),
   };
 
   const { CFB } = XLSX as any;
