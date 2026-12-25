@@ -52,7 +52,8 @@ export function buildOvertimePageHtml(
   dateText: string | null,
   block: OvertimeSheetBlock,
   pageRows: OvertimeSheetRow[] = block.rows,
-  firstNumber = 1
+  firstNumber = 1,
+  titleText = 'PHIẾU BÁO LÀM THÊM GIỜ'
 ): string {
   const head = COLUMNS.map(
     (column, i) =>
@@ -62,7 +63,7 @@ export function buildOvertimePageHtml(
   const title =
     dateText === null
       ? ''
-      : `<div style="font-weight:bold;font-size:17px;margin-bottom:4px">PHIẾU BÁO LÀM THÊM GIỜ</div>
+      : `<div style="font-weight:bold;font-size:17px;margin-bottom:4px">${escapeHtml(titleText)}</div>
     <div style="font-weight:bold;margin-bottom:4px">${escapeHtml(dateText)}</div>`;
 
   return `<div style="font-family:'Times New Roman',Times,serif;font-size:14px;color:#000;background:#fff;padding:12mm 9mm">
